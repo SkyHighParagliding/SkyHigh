@@ -154,6 +154,30 @@ export function getAirspaceColor(typeName: string) {
   return AIRSPACE_COLORS[typeName] || AIRSPACE_COLORS.OTHER;
 }
 
+// Siteguide's OpenAir file reuses airspace codes for its own ground markings
+// (AC LZ = landing, AC R = emergency landing, AC GP = no landing, AC P = no fly,
+// AC Q = powerline/hazard), so the code alone gives them airspace colours
+// (an emergency LZ drawn as red "restricted"). Their kind is only in the name
+// ("Landing: Mystic LZ"); real airspace names are upper case, so these mixed-case
+// prefixes don't catch them. Colours match the XC map's zone layer.
+const SITEGUIDE_MARKING_COLORS: [RegExp, { fill: string; stroke: string }][] = [
+  [/^Emergency Landing\b/, { fill: '#f97316', stroke: '#ea580c' }],
+  [/^No Landing\b/, { fill: '#ef4444', stroke: '#dc2626' }],
+  [/^Landing\b/, { fill: '#22c55e', stroke: '#16a34a' }],
+  [/^No Fly Zone\b/, { fill: '#dc2626', stroke: '#b91c1c' }],
+  [/^No Launching\b/, { fill: '#a855f7', stroke: '#9333ea' }],
+  [/^Powerline\b/, { fill: '#eab308', stroke: '#ca8a04' }],
+  [/^Hazard Area\b/, { fill: '#f59e0b', stroke: '#d97706' }],
+];
+
+/** Colour for one feature of the siteguide OpenAir data: siteguide ground
+ *  markings by kind (from the name), real airspace by type. */
+export function getAirspaceFeatureColor(props: { typeName?: string; name?: string } | null | undefined) {
+  const name = props?.name ?? '';
+  for (const [re, c] of SITEGUIDE_MARKING_COLORS) if (re.test(name)) return c;
+  return getAirspaceColor(props?.typeName ?? '');
+}
+
 export const BASEMAPS = [
   {
     id: 'streets',

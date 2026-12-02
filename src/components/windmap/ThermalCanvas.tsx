@@ -13,7 +13,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { createCumulusField, rebuildCumulusField, drawCumulusField } from './cumulusField';
 import { createParticlePool, updateAndDrawParticles } from './particleRenderer';
 import { drawSiteMarkers } from './siteMarkerRenderer';
-import { getAirspaceColor } from '@/lib/xcMapUtils';
+import { getAirspaceFeatureColor } from '@/lib/xcMapUtils';
 import { MapCanvas } from './MapCanvas';
 import type { LiveStation } from '../../../shared/stations';
 import type { MapLayer, MapPin, BaseMap } from './MapCanvas';
@@ -223,7 +223,7 @@ export const ThermalCanvas = memo(function ThermalCanvas({
       if (f.geometry.type === 'Polygon') rings.push(...(f.geometry.coordinates as number[][][]));
       else if (f.geometry.type === 'MultiPolygon') for (const poly of f.geometry.coordinates as number[][][][]) rings.push(...poly);
       else return;
-      const colors = getAirspaceColor((f.properties as any)?.typeName);
+      const colors = getAirspaceFeatureColor(f.properties as any);
       const { ctx } = c;
       ctx.save();
       ctx.beginPath();
