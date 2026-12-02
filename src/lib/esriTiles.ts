@@ -10,6 +10,11 @@ export const ESRI_WORLD_IMAGERY_URL =
 export const ESRI_PLACE_LABELS_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
 
+/** Transparent roads + road names to draw over the imagery, so LZs and tracks
+ *  have roads to be read against. */
+export const ESRI_TRANSPORTATION_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}';
+
 export const ESRI_WORLD_IMAGERY_ATTRIBUTION = '&copy; Esri, Maxar, Earthstar Geographics';
 
 export const esriTileUrl = (template: string, z: number, x: number, y: number) =>

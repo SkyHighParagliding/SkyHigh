@@ -15,6 +15,7 @@ import { RADAR_LEGEND_CSS, RADAR_TICKS, sampleRadarAt, formatMmhr, type RadarSam
 import { RadarTicks } from './windmap/RadarTicks';
 import type { BaseMap } from './windmap/MapCanvas';
 import { ESRI_WORLD_IMAGERY_ATTRIBUTION } from '@/lib/esriTiles';
+import { OPENTOPOMAP_ATTRIBUTION } from '@/lib/topoTiles';
 
 const RADAR_OPACITY_KEY = 'skyhigh.radarOpacity.v2';
 import { useRainviewer } from '@/hooks/useRainviewer';
@@ -166,11 +167,11 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     showLabelsRef.current = showMapLabels;
     try { localStorage.setItem('skyhigh.showMapLabels', String(showMapLabels)); } catch { /* private mode */ }
   }, [showMapLabels]);
-  // Base map: CARTO light map or Esri satellite imagery. Shared by all layers,
+  // Base map: CARTO light map, OpenTopoMap or Esri satellite imagery. Shared by all layers,
   // remembered per browser; the "Base map" slider and town-names toggle work on
   // whichever is showing. A ref feeds the frame loop, so switching never remounts.
   const [baseMap, setBaseMapState] = useState<BaseMap>(() => {
-    try { return localStorage.getItem('skyhigh.weatherMap.baseMap') === 'satellite' ? 'satellite' : 'map'; } catch { return 'map'; }
+    try { const v = localStorage.getItem('skyhigh.weatherMap.baseMap'); return v === 'satellite' || v === 'topo' ? v : 'map'; } catch { return 'map'; }
   });
   const baseMapRef = useRef<BaseMap>(baseMap);
   const setBaseMap = useCallback((b: BaseMap) => {
@@ -873,10 +874,10 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   const opacitySlider = cardSlider('Opacity', Math.round(radarOpacity * 100), v => setRadarOpacity(Math.max(0.1, v / 100)), 'Rain radar opacity', 10);
   // Map control: the slider sets base-map detail; tapping the MAP label toggles
   // town names (sky when on). Combines the old Detail slider + Labels toggle.
-  // The Map | Satellite toggle sits between the label and the slider.
+  // The Map | Topo | Satellite toggle sits between the label and the slider.
   const baseMapToggle = (
     <div className="flex shrink-0 rounded-full bg-white/10 p-0.5" role="group" aria-label="Base map">
-      {(['map', 'satellite'] as const).map(b => (
+      {(['map', 'topo', 'satellite'] as const).map(b => (
         <button
           key={b}
           onClick={(e) => { e.stopPropagation(); setBaseMap(b); }}
@@ -884,14 +885,14 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
           className={`rounded-full px-1.5 py-px text-[10px] leading-tight transition-colors ${baseMap === b ? 'bg-sky-500 text-white font-semibold' : 'text-white/60 hover:text-white/90'}`}
           data-basemap={b}
         >
-          {b === 'map' ? 'Map' : 'Satellite'}
+          {b === 'map' ? 'Map' : b === 'topo' ? 'Topo' : 'Satellite'}
         </button>
       ))}
     </div>
   );
   const mapSlider = cardSlider(
     'Base map', Math.round(basemapIntensity * 100), v => setBasemapIntensity(v / 100),
-    'Map or satellite · slider = base-map detail · tap BASE MAP to toggle town names',
+    'Map, topographic or satellite · slider = base-map detail · tap BASE MAP to toggle town names',
     0, showMapLabels, () => setShowMapLabels(v => !v), baseMapToggle,
   );
 
@@ -1519,9 +1520,9 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   </>
                 )}
                 {mapSlider}
-                {(radarEnabled || baseMap === 'satellite') && (
+                {(radarEnabled || baseMap !== 'map') && (
                   <div className="text-[9px] text-white/40">
-                    {[radarEnabled && '© RainViewer', baseMap === 'satellite' && ESRI_WORLD_IMAGERY_ATTRIBUTION.replace('&copy;', '©')].filter(Boolean).join(' · ')}
+                    {[radarEnabled && '© RainViewer', baseMap === 'satellite' && ESRI_WORLD_IMAGERY_ATTRIBUTION.replace('&copy;', '©'), baseMap === 'topo' && OPENTOPOMAP_ATTRIBUTION].filter(Boolean).join(' · ')}
                   </div>
                 )}
               </div>

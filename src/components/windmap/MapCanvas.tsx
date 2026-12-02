@@ -9,7 +9,8 @@ import type { SiteMarker } from '../windMapTypes';
 import { toMelbourneDate } from '@/utils/closureStatus';
 import { tileCoordsFor, prefetchTile } from './terrainTiles';
 import { RADAR_MAX_Z, radarTileUrl, recolourRadarTile } from './radarTiles';
-import { ESRI_WORLD_IMAGERY_URL, ESRI_PLACE_LABELS_URL, esriTileUrl } from '@/lib/esriTiles';
+import { ESRI_WORLD_IMAGERY_URL, ESRI_PLACE_LABELS_URL, ESRI_TRANSPORTATION_URL, esriTileUrl } from '@/lib/esriTiles';
+import { OPENTOPOMAP_MAX_Z, topoTileUrl } from '@/lib/topoTiles';
 
 /** Slate wash over the base map while the rain radar is shown. */
 const RADAR_BASE_DIM = 'rgba(40, 50, 64, 0.18)';
@@ -44,7 +45,8 @@ function ancestorTile(z: number, x: number, y: number, maxZ: number) {
 // Public types
 // ---------------------------------------------------------------------------
 
-export type BaseMap = 'map' | 'satellite';
+/** 'map' = CARTO light (default), 'topo' = OpenTopoMap, 'satellite' = Esri imagery. */
+export type BaseMap = 'map' | 'topo' | 'satellite';
 
 export interface MapRenderContext {
   ctx: CanvasRenderingContext2D;
@@ -539,6 +541,7 @@ export const MapCanvas = memo(function MapCanvas({
       // satellite scaled up past SATELLITE_MAX_Z).
       const drawnTiles: { img: HTMLImageElement; sx: number; sy: number; sw: number; x: number; y: number; s: number }[] = [];
       const satellite = baseMapRef?.current === 'satellite';
+      const topo = baseMapRef?.current === 'topo';
 
       for (const d of tiles) {
         const x = (d[0] + tiles.translate[0]) * tiles.scale;
@@ -548,6 +551,10 @@ export const MapCanvas = memo(function MapCanvas({
         if (satellite) {
           const a = ancestorTile(d[2], d[0], d[1], SATELLITE_MAX_Z);
           img = loadTile(`S${a.az}/${a.ax}/${a.ay}`, esriTileUrl(ESRI_WORLD_IMAGERY_URL, a.az, a.ax, a.ay));
+          sx = a.sx; sy = a.sy; sw = a.sub;
+        } else if (topo) {
+          const a = ancestorTile(d[2], d[0], d[1], OPENTOPOMAP_MAX_Z);
+          img = loadTile(`T${a.az}/${a.ax}/${a.ay}`, topoTileUrl(a.az, a.ax, a.ay));
           sx = a.sx; sy = a.sy; sw = a.sub;
         } else {
           const tileKey2 = `${d[2]}/${d[0]}/${d[1]}`;
@@ -624,7 +631,22 @@ export const MapCanvas = memo(function MapCanvas({
       // Town/place-name labels, drawn last so they float on top of the overlay
       // (and the multiply pass above) and stay legible over the colours. These are
       // CARTO's transparent `light_only_labels` tiles — text only, ~1 KB each.
-      if (showLabelsRef?.current) {
+      // Satellite: Esri roads + road names over the imagery, always (they're what
+      // an LZ or a track is read against), above the overlay like the labels.
+      if (satellite) {
+        for (const d of tiles) {
+          const a = ancestorTile(d[2], d[0], d[1], SATELLITE_LABELS_MAX_Z);
+          const rimg = loadTile(`X${a.az}/${a.ax}/${a.ay}`, esriTileUrl(ESRI_TRANSPORTATION_URL, a.az, a.ax, a.ay));
+          if (rimg && rimg.complete && rimg.naturalWidth > 0) {
+            const x = (d[0] + tiles.translate[0]) * tiles.scale;
+            const y = (d[1] + tiles.translate[1]) * tiles.scale;
+            ctx.drawImage(rimg, a.sx, a.sy, a.sub, a.sub, x, y, tiles.scale, tiles.scale);
+          }
+        }
+      }
+
+      // Topo tiles carry their own names, so no separate label pass for them.
+      if (showLabelsRef?.current && !topo) {
         for (const d of tiles) {
           if (satellite) {
             // Esri place names + boundaries (light text with halos) over the

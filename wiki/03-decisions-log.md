@@ -980,3 +980,17 @@ Last updated: 2026-10-08
 
 ### Weather maps: Map / Satellite base (2026-12-02)
 - Weather maps: Map / Satellite base toggle (Esri World Imagery, keyless, same source as the XC Satellite layer, with the Esri place-labels reference layer on top). Upgrade path if Esri terms or limits become an issue: an ArcGIS Location Platform key (2M free basemap tiles/month).
+
+## DECISION-025: Map Layer, Layers Menu, Topo Base on the Weather Maps
+**Date:** 2026-12-02  
+**Context:** Jon: every weather map had an overlay (no plain map); airspace and LZs could only be shown on Thermal; the CARTO light base has too little detail for LZs to be read against roads and tracks.  
+**Options considered:**
+- No-overlay view: A) 4th "Map" layer pill; B) overlay-fade slider (against DECISION-015); C) hold-to-peek button (hard to find on a phone).
+- Airspace/LZs: one switch vs separate Airspace and Landing zones switches; chips in the top row vs one Layers menu (no room at 390 px for a 4th pill plus more chips).
+- Detail: CARTO Voyager (barely more), Esri World Topo (few tracks), OpenTopoMap (contours, tracks; host already allowed), Vicmap (most tracks, Victoria only, new host → CSP change), Esri roads over Satellite.
+
+**Chosen:** A; a Layers menu (replaces the Stations chip) with Stations, Airspace and Landing zones; base toggle Map | Topo | Satellite with Topo = OpenTopoMap and Esri World_Transportation roads drawn over Satellite. Siteguide markings show from z11 with a dark edge; the thermal airspace-conflict check now ignores them (they aren't airspace).  
+**Rationale:** Map reuses radar's hide-the-overlay ref, so it's instant and keeps the tapped point; no new host or CSP change; LZs default on because they only appear zoomed in.  
+**Reversibility:** Easy.  
+**Blocked by:** Vicmap kept as the fallback if OpenTopoMap's tracks aren't enough (needs Jon's OK for the CSP change + a licence check).  
+**Confirms:** DECISION-015, DECISION-016 (Map is a 4th peer layer).
