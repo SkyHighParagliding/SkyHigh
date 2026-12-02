@@ -170,6 +170,13 @@ const SITEGUIDE_MARKING_COLORS: [RegExp, { fill: string; stroke: string }][] = [
   [/^Hazard Area\b/, { fill: '#f59e0b', stroke: '#d97706' }],
 ];
 
+/** True for a siteguide ground marking (LZ, emergency LZ, no landing, no fly,
+ *  no launching, powerline, hazard), false for real airspace. */
+export function isSiteguideMarking(props: { name?: string } | null | undefined): boolean {
+  const name = props?.name ?? '';
+  return SITEGUIDE_MARKING_COLORS.some(([re]) => re.test(name));
+}
+
 /** Colour for one feature of the siteguide OpenAir data: siteguide ground
  *  markings by kind (from the name), real airspace by type. */
 export function getAirspaceFeatureColor(props: { typeName?: string; name?: string } | null | undefined) {

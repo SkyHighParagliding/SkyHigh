@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import type { ReactNode } from 'react';
 import { Altitude } from '@/components/Altitude';
-import { Loader2, Maximize2, Minimize2, Crosshair, Wind, Thermometer, Info, X, LineChart, ChartLine, CloudRain, Play, Pause, ChevronDown, RadioTower } from 'lucide-react';
+import { Loader2, Maximize2, Minimize2, Crosshair, Wind, Thermometer, Info, X, LineChart, ChartLine, CloudRain, Play, Pause, ChevronDown, RadioTower, Map as MapIcon, Layers, Check } from 'lucide-react';
 import { useLiveStations } from '@/hooks/useLiveStations';
 import { StationCard } from './windmap/StationCard';
 import { SPEED_FACTOR, type SpeedUnit } from './windmap/StationHistoryChart';
@@ -34,6 +34,8 @@ import { ThermalStrengthLegend } from './windmap/ThermalLegend';
 import { precipDescription } from '@/lib/precip';
 import { haversineDistance } from '@/lib/utils';
 import { airspaceAt, airspaceLabel, airspacesAt } from '@/lib/airspaceConflict';
+import { isSiteguideMarking } from '@/lib/xcMapUtils';
+import { NO_ZONES, MARKINGS_MIN_ZOOM, type ZonesToDraw } from './windmap/zonesLayer';
 import { AirspaceRange } from './AirspaceRange';
 
 const M_TO_FT = 3.280839895;
@@ -238,6 +240,18 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     return () => clearInterval(id);
   }, [radarPlaying, radarFrames.length]);
 
+  // ── "Map" layer: the base map with no data overlay ───────────────────────
+  // Like radar it reuses whichever canvas is mounted and hides its overlay, so
+  // switching is instant and the tapped point stays. Persisted per browser.
+  const [mapOnly, setMapOnly] = useState<boolean>(() => {
+    try { return localStorage.getItem('skyhigh.mapOnly') === 'true'; } catch { return false; }
+  });
+  const hideOverlayRef = useRef(mapOnly);
+  useEffect(() => {
+    hideOverlayRef.current = mapOnly;
+    try { localStorage.setItem('skyhigh.mapOnly', String(mapOnly)); } catch { /* private mode */ }
+  }, [mapOnly]);
+
   const onRadarIndexChange = useCallback((i: number) => { setRadarPlaying(false); setRadarIndex(i); }, []);
   // Dismiss handlers filled in by the active canvas; the ✕ on the readout box
   // calls the current mode's handler to clear the pin fully (box + pin +
@@ -297,17 +311,43 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     clearStationOnTap(info);
   }, []);
 
-  // Airspace conflict warning (thermal mode): same zones + logic as the site panel.
-  const [zones, setZones] = useState<GeoJSON.FeatureCollection | null>(null);
-  const [shownAirspace, setShownAirspace] = useState<GeoJSON.Feature | null>(null);
-  // "Airspace ON" — outline every sector, not just a height conflict.
-  const [showAllAirspace, setShowAllAirspace] = useState(false);
+  // Siteguide OpenAir data: real airspace AND siteguide ground markings (LZs,
+  // no landing, no fly, powerlines, hazards) in one file. Split once: the
+  // markings get their own Layers switch, and the airspace-conflict warning
+  // below looks at real airspace only (an emergency LZ isn't airspace).
+  const [siteguideData, setSiteguideData] = useState<GeoJSON.FeatureCollection | null>(null);
   useEffect(() => {
     fetch('/api/sites/xc/airspace')
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then((d: GeoJSON.FeatureCollection) => setZones(d))
+      .then((d: GeoJSON.FeatureCollection) => setSiteguideData(d))
       .catch(() => {});
   }, []);
+  const { zones, markings } = useMemo(() => {
+    if (!siteguideData) return { zones: null, markings: [] as GeoJSON.Feature[] };
+    const air: GeoJSON.Feature[] = [], marks: GeoJSON.Feature[] = [];
+    for (const f of siteguideData.features) (isSiteguideMarking(f.properties as any) ? marks : air).push(f);
+    return { zones: { type: 'FeatureCollection', features: air } as GeoJSON.FeatureCollection, markings: marks };
+  }, [siteguideData]);
+  const [shownAirspace, setShownAirspace] = useState<GeoJSON.Feature | null>(null);
+  // Layers menu: Airspace (every sector outlined) and Landing zones (siteguide
+  // markings, shown from MARKINGS_MIN_ZOOM in). Both on every map layer.
+  const [showAllAirspace, setShowAllAirspace] = useState<boolean>(() => {
+    try { return localStorage.getItem('skyhigh.map.airspace') === 'true'; } catch { return false; }
+  });
+  const [showMarkings, setShowMarkings] = useState<boolean>(() => {
+    try { return localStorage.getItem('skyhigh.map.landingZones') !== 'false'; } catch { return true; }
+  });
+  useEffect(() => { try { localStorage.setItem('skyhigh.map.airspace', String(showAllAirspace)); } catch { /* private */ } }, [showAllAirspace]);
+  useEffect(() => { try { localStorage.setItem('skyhigh.map.landingZones', String(showMarkings)); } catch { /* private */ } }, [showMarkings]);
+  // What the canvases draw this frame (a ref, so switching never remounts the map).
+  const zonesRef = useRef<ZonesToDraw>(NO_ZONES);
+  useEffect(() => {
+    zonesRef.current = {
+      airspace: showAllAirspace && zones ? zones.features : null,
+      markings: showMarkings ? markings : null,
+      highlight: shownAirspace,
+    };
+  }, [showAllAirspace, showMarkings, zones, markings, shownAirspace]);
   const airspaceConflicts = useMemo(() => {
     const t = thermalInfo;
     if (viewMode !== 'thermal' || !t || t.lat == null || t.lon == null || typeof t.groundAmsl !== 'number' || !zones) {
@@ -701,7 +741,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
 
   // Stations are always observed "now". Off "now" on the scrubber, the boxes
   // fade and the toggle/card say so. Radar is "now" by definition.
-  const mapIsNow = radarEnabled || Math.abs(currentTime - Date.now()) <= timeStep / 2;
+  const mapIsNow = radarEnabled || mapOnly || Math.abs(currentTime - Date.now()) <= timeStep / 2;
   useEffect(() => { stationsFadedRef.current = !mapIsNow; }, [mapIsNow]);
   // Prefer the freshest copy of the selected station from the 5-min refetch.
   const shownStation = selectedStation
@@ -715,44 +755,91 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   // peers selected by one segmented control (replaces the old mode pill + the in-card
   // radar toggle). "Radar" reuses whichever canvas is mounted, suppressing its data
   // overlay and drawing rain instead.
-  const activeLayer: 'wind' | 'thermal' | 'radar' = radarEnabled ? 'radar' : viewMode;
-  const handleLayerChange = useCallback((layer: 'wind' | 'thermal' | 'radar') => {
-    if (layer === 'radar') { setRadarEnabled(true); return; }
+  type ActiveLayer = 'wind' | 'thermal' | 'radar' | 'map';
+  const activeLayer: ActiveLayer = radarEnabled ? 'radar' : mapOnly ? 'map' : viewMode;
+  const handleLayerChange = useCallback((layer: ActiveLayer) => {
+    if (layer === 'radar') { setMapOnly(false); setRadarEnabled(true); return; }
+    if (layer === 'map') { setRadarEnabled(false); setMapOnly(true); return; }
     setRadarEnabled(false);
+    setMapOnly(false);
     handleViewModeChange(layer); // viewport snapshot, popup clear, today-for-thermal
   }, [handleViewModeChange]);
   const layerOptions = ([
     { value: 'wind', label: 'Wind', icon: Wind, colorClass: 'text-sky-400' },
     isThermalEnabled ? { value: 'thermal', label: 'Thermal', icon: Thermometer, colorClass: 'text-amber-400' } : null,
     { value: 'radar', label: 'Radar', icon: CloudRain, colorClass: 'text-sky-300' },
-  ] as (LayerOption<'wind' | 'thermal' | 'radar'> | null)[]).filter(Boolean) as LayerOption<'wind' | 'thermal' | 'radar'>[];
+    { value: 'map', label: 'Map', icon: MapIcon, colorClass: 'text-white' },
+  ] as (LayerOption<ActiveLayer> | null)[]).filter(Boolean) as LayerOption<ActiveLayer>[];
   const layerSelectorPill = <LayerSelector options={layerOptions} value={activeLayer} onChange={handleLayerChange} />;
-  // "Stations" overlay switch beside the layer pill — same black-glass 9px look.
+
+  // "Layers" menu beside the layer pill: on/off overlays that sit over any
+  // layer (Stations, Airspace, Landing zones). Same black-glass 9px look.
+  const [layersMenuOpen, setLayersMenuOpen] = useState(false);
+  const layersMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!layersMenuOpen) return;
+    const close = (e: PointerEvent) => { if (!layersMenuRef.current?.contains(e.target as Node)) setLayersMenuOpen(false); };
+    document.addEventListener('pointerdown', close);
+    return () => document.removeEventListener('pointerdown', close);
+  }, [layersMenuOpen]);
   const stationsFirstLoad = stationsOn && stationsQuery.isLoading;
   const stationsError = stationsOn && stationsQuery.isError;
-  const stationsToggle = (
-    <div className="inline-flex items-center bg-black/60 backdrop-blur-md rounded-full border border-white/10 p-0.5">
-      <button
-        type="button"
-        onClick={() => setStationsOn(v => !v)}
-        aria-pressed={stationsOn}
-        title={stationsError ? 'Live stations unavailable — tap to turn off' : stationsOn ? 'Hide live weather stations' : 'Show live weather stations (observed now)'}
-        className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide transition-colors ${stationsOn ? 'bg-white/15 text-emerald-400' : 'text-white/55 hover:text-white/85'}`}
-        data-stations-toggle
-      >
-        {stationsFirstLoad
-          ? <Loader2 aria-hidden="true" className="w-2.5 h-2.5 animate-spin" />
-          : <RadioTower aria-hidden="true" className="w-2.5 h-2.5" />}
-        Stations
-        {stationsError && <span className="w-1.5 h-1.5 rounded-full bg-red-500" aria-label="error" />}
-        {stationsOn && !mapIsNow && <span className="font-semibold text-white/60">· Observed: now</span>}
-      </button>
+  const layersOnCount = [stationsOn, showAllAirspace, showMarkings].filter(Boolean).length;
+  const layerRow = (on: boolean, toggle: () => void, label: ReactNode, note: ReactNode, attr: string) => (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-pressed={on}
+      className="w-full flex items-start gap-2 rounded-md px-2 py-1.5 text-left hover:bg-white/10"
+      data-layer-toggle={attr}
+    >
+      <span className={`mt-px w-3.5 h-3.5 shrink-0 rounded border flex items-center justify-center ${on ? 'bg-sky-500 border-sky-500' : 'border-white/40'}`}>
+        {on && <Check className="w-2.5 h-2.5 text-white" strokeWidth={3} />}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[11px] font-semibold text-white/90">{label}</span>
+        <span className="block text-[9px] leading-tight text-white/50">{note}</span>
+      </span>
+    </button>
+  );
+  const layersMenu = (
+    <div ref={layersMenuRef} className="relative">
+      <div className="inline-flex items-center bg-black/60 backdrop-blur-md rounded-full border border-white/10 p-0.5">
+        <button
+          type="button"
+          onClick={() => setLayersMenuOpen(v => !v)}
+          aria-expanded={layersMenuOpen}
+          title="Stations, airspace and landing zones"
+          aria-label="Layers"
+          className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide transition-colors ${layersOnCount ? 'bg-white/15 text-emerald-400' : 'text-white/55 hover:text-white/85'}`}
+          data-layers-menu
+        >
+          {stationsFirstLoad
+            ? <Loader2 aria-hidden="true" className="w-2.5 h-2.5 animate-spin" />
+            : <Layers aria-hidden="true" className="w-2.5 h-2.5" />}
+          {/* Word hidden on phones: the 4-segment pill + chip must clear the fullscreen button. */}
+          <span className="hidden sm:inline">Layers</span>
+          {layersOnCount > 0 && <span className="font-semibold text-white/70"><span className="hidden sm:inline">· </span>{layersOnCount}</span>}
+          {stationsError && <span className="w-1.5 h-1.5 rounded-full bg-red-500" aria-label="stations error" />}
+        </button>
+      </div>
+      {layersMenuOpen && (
+        <div className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 z-50 w-56 max-w-[calc(100vw-2rem)] rounded-lg bg-black/85 backdrop-blur-md border border-white/10 p-1 shadow-xl">
+          {layerRow(stationsOn, () => setStationsOn(v => !v),
+            <span className="inline-flex items-center gap-1"><RadioTower className="w-3 h-3" /> Stations{stationsError && <span className="text-red-400 font-normal"> · unavailable</span>}</span>,
+            mapIsNow ? 'Live wind observed now' : 'Live wind observed now (not at the map time)', 'stations')}
+          {layerRow(showAllAirspace, () => toggleAllAirspace(), 'Airspace',
+            'Controlled, restricted and danger areas', 'airspace')}
+          {layerRow(showMarkings, () => setShowMarkings(v => !v), 'Landing zones',
+            <>Siteguide LZs, no-landing, no-fly, powerlines · zoom in to see{showMarkings && mapTransform.k < 256 * 2 ** MARKINGS_MIN_ZOOM ? <span className="text-amber-300"> (zoom in more)</span> : null}</>, 'landing-zones')}
+        </div>
+      )}
     </div>
   );
   const layerSelector = (
     <div className="flex flex-wrap items-center gap-1.5">
       {layerSelectorPill}
-      {stationsToggle}
+      {layersMenu}
     </div>
   );
 
@@ -1060,8 +1147,8 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                 onThermalInfoChange={handleThermalInfo}
                 dismissRef={dismissThermalRef}
                 initialPinGeoRef={carriedGeoRef}
-                airspaceFeature={shownAirspace}
-                allAirspace={showAllAirspace ? zones : null}
+                zonesRef={zonesRef}
+                hideOverlayRef={hideOverlayRef}
                 sizeKey={canvasSizeKey}
                 savedCenterLat={viewLat}
                 savedCenterLon={viewLon}
@@ -1119,6 +1206,8 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               selectedStationIdRef={selectedStationIdRef}
               stationsFadedRef={stationsFadedRef}
               onStationClick={handleStationClick}
+              zonesRef={zonesRef}
+              hideOverlayRef={hideOverlayRef}
             />
           </Suspense>
         )}
@@ -1262,7 +1351,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
             open={cardOpen}
             onSetOpen={setCardOpen}
             swipeHandlers={swipeHandlers}
-            timeControls={radarEnabled ? radarPills : forecastSlider}
+            timeControls={mapOnly ? undefined : radarEnabled ? radarPills : forecastSlider}
             onClose={closeStation}
           />
         )}
@@ -1272,7 +1361,21 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
           const ground = typeof thermalInfo?.groundAmsl === 'number' ? thermalInfo.groundAmsl : undefined;
           const liveDir = liveWind ? (liveWind.directionDeg != null ? fmtDir(liveWind.directionDeg, dirMode) : liveWind.direction) : '';
           const tl = { lat: tappedLat, lon: tappedLon };
-          const headline = radarEnabled ? (
+          const headline = mapOnly ? (
+            // Map layer: no data, so the headline is the point itself.
+            <>
+              <div className="font-semibold leading-tight text-white/85" style={fs} data-readout="main">
+                {typeof tappedGround === 'number'
+                  ? <>Ground <Altitude metres={tappedGround} step={10} className="text-sky-500 hover:text-sky-400" /> AMSL</>
+                  : 'Map'}
+              </div>
+              {tl.lat != null && tl.lon != null && (
+                <div className="leading-tight text-white/75 font-mono" style={fs} data-readout="second">
+                  {tl.lat.toFixed(4)}, {tl.lon.toFixed(4)}
+                </div>
+              )}
+            </>
+          ) : radarEnabled ? (
             <>
               <div className="flex items-baseline gap-2 leading-tight" style={fs}>
                 <button onClick={() => setUse24h(v => !v)} className="font-semibold text-sky-500 hover:text-sky-400" title="Tap to switch 12-hour / 24-hour clock" data-readout="time">
@@ -1328,7 +1431,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
 
           const details = (
             <div className="space-y-0.5">
-              {radarEnabled ? radarTimeline : viewMode === 'thermal' && thermalInfo ? (
+              {mapOnly ? null : radarEnabled ? radarTimeline : viewMode === 'thermal' && thermalInfo ? (
                 <>
                   {thermalInfo.blh > 0 && (
                     <div className="text-[10px] text-white/75">
@@ -1380,7 +1483,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   {liveWind.gustKt != null && <> · gust <span className="font-semibold">{fmtSpeed(liveWind.gustKt, speedUnit, 0)}</span></>}
                 </div>
               ) : null}
-              {typeof tappedGround === 'number' && (
+              {!mapOnly && typeof tappedGround === 'number' && (
                 <div className="text-[10px] text-white/75">Ground <Altitude metres={tappedGround} step={10} className="text-sky-500 hover:text-sky-400" /> AMSL</div>
               )}
               {/* Point tools — they describe the tapped point, not the layer, so
@@ -1408,9 +1511,13 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                 </div>
               )}
               <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1.5">
-                {scaleBlock}
-                {radarEnabled && opacitySlider}
-                <div className="border-t border-white/10" />
+                {!mapOnly && (
+                  <>
+                    {scaleBlock}
+                    {radarEnabled && opacitySlider}
+                    <div className="border-t border-white/10" />
+                  </>
+                )}
                 {mapSlider}
                 {(radarEnabled || baseMap === 'satellite') && (
                   <div className="text-[9px] text-white/40">
@@ -1425,7 +1532,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
             <div className="relative bg-black/75 backdrop-blur-sm rounded-lg px-2.5 pt-2 pb-1 min-w-[232px] max-w-[calc(100vw-1.5rem)]" data-tapped-card>
               <div {...swipeHandlers} className="select-none" style={{ touchAction: 'none', WebkitUserSelect: 'none' }}>
                 <div className="space-y-0.5 pr-5">{headline}</div>
-                <div className="pt-2">{radarEnabled ? radarPills : forecastSlider}</div>
+                {!mapOnly && <div className="pt-2">{radarEnabled ? radarPills : forecastSlider}</div>}
                 {/* Pull tab: tap it, or swipe down / up on the card's top part. */}
                 <button
                   onClick={() => setCardOpen(!cardOpen)}

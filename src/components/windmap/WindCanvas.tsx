@@ -9,6 +9,7 @@ import { createParticlePool, updateAndDrawParticles, createSpeedOverlay, maybeRe
 import { drawSiteMarkers, drawSingleSiteMarker } from './siteMarkerRenderer';
 import { fetchElevationAt } from './elevationPoint';
 import { MapCanvas } from './MapCanvas';
+import { createZonesLayer, type ZonesToDraw } from './zonesLayer';
 import type { LiveStation } from '../../../shared/stations';
 import type { MapLayer, MapPin, BaseMap } from './MapCanvas';
 
@@ -60,6 +61,11 @@ interface WindCanvasProps {
   stationsFadedRef?: React.MutableRefObject<boolean>;
   /** Tap on a station box. When it fires, the map does NOT drop its tapped-point pin. */
   onStationClick?: (station: LiveStation) => void;
+  /** Airspace / LZ outlines to draw this frame (see zonesLayer.ts). */
+  zonesRef?: React.MutableRefObject<ZonesToDraw>;
+  /** Live "Map" layer switch: true hides the speed overlay and particles (the
+   *  base map, outlines, markers and tap-to-read stay). */
+  hideOverlayRef?: React.MutableRefObject<boolean>;
 }
 
 export const WindCanvas = memo(function WindCanvas({
@@ -70,6 +76,7 @@ export const WindCanvas = memo(function WindCanvas({
   onTransformChange, siteStatus, siteUpcomingClosureDates, basemapIntensityRef, showLabelsRef, baseMapRef,
   radarEnabledRef, radarOpacityRef, radarFrameRef,
   stationsRef, speedUnitRef, selectedStationIdRef, stationsFadedRef, onStationClick,
+  zonesRef, hideOverlayRef,
 }: WindCanvasProps) {
   const siteMarkersRef = useRef(siteMarkers);
   siteMarkersRef.current = siteMarkers;
@@ -120,8 +127,9 @@ export const WindCanvas = memo(function WindCanvas({
       },
       draw: (c, o: ReturnType<typeof createSpeedOverlay>) => {
         // Radar on → hide the wind data overlay so the rain reads over the bare
-        // basemap. Basemap, markers and tap-to-read stay (see layers C/D).
-        if (radarEnabledRef?.current) return;
+        // basemap ("Map" layer: same, with no rain). Basemap, markers and
+        // tap-to-read stay (see layers C/D).
+        if (radarEnabledRef?.current || hideOverlayRef?.current) return;
         maybeRebuildOverlay(o, c.transform, c.transformRef, c.projection, currentTimeRef, windGrid);
         drawSpeedOverlay(c.ctx, o, c.transform);
       },
@@ -130,10 +138,12 @@ export const WindCanvas = memo(function WindCanvas({
     {
       create: (w: number, h: number) => createParticlePool(w, h),
       draw: (c, p: ReturnType<typeof createParticlePool>) => {
-        if (radarEnabledRef?.current) return;
+        if (radarEnabledRef?.current || hideOverlayRef?.current) return;
         updateAndDrawParticles(c.ctx, p, c.width, c.height, c.transform, c.projection, currentTimeRef.current, windGrid, zoomSetpointsRef.current);
       },
     },
+    // Airspace + LZ outlines (shared with the thermal map), under the markers.
+    createZonesLayer(zonesRef),
     // Layer C: site markers.
     {
       draw: (c) => {

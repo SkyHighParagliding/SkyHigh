@@ -13,7 +13,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { createCumulusField, rebuildCumulusField, drawCumulusField } from './cumulusField';
 import { createParticlePool, updateAndDrawParticles } from './particleRenderer';
 import { drawSiteMarkers } from './siteMarkerRenderer';
-import { getAirspaceFeatureColor } from '@/lib/xcMapUtils';
+import { createZonesLayer, type ZonesToDraw } from './zonesLayer';
 import { MapCanvas } from './MapCanvas';
 import type { LiveStation } from '../../../shared/stations';
 import type { MapLayer, MapPin, BaseMap } from './MapCanvas';
@@ -42,12 +42,11 @@ interface ThermalCanvasProps {
    *  mount the pin is dropped there so switching Wind↔Thermal doesn't force a
    *  re-tap. A ref (not a prop value) so it can't churn the memoised canvas. */
   initialPinGeoRef?: React.MutableRefObject<{ lat: number; lon: number } | null>;
-  /** A single airspace GeoJSON feature to outline on the map (the conflicting
-   *  sector the pilot tapped), or null to draw none. */
-  airspaceFeature?: GeoJSON.Feature | null;
-  /** The full airspace collection to outline faintly (every sector, not just a
-   *  conflict). Drawn viewport-culled beneath `airspaceFeature`; null to draw none. */
-  allAirspace?: GeoJSON.FeatureCollection | null;
+  /** Airspace / LZ outlines to draw this frame (see zonesLayer.ts). */
+  zonesRef?: React.MutableRefObject<ZonesToDraw>;
+  /** Live "Map" layer switch: true hides the thermal overlay, cumulus and wind
+   *  trails (the base map, outlines, markers and tap-to-read stay). */
+  hideOverlayRef?: React.MutableRefObject<boolean>;
   sizeKey?: number;
   savedCenterLat?: number;
   savedCenterLon?: number;
@@ -88,7 +87,7 @@ interface ThermalCanvasProps {
 
 export const ThermalCanvas = memo(function ThermalCanvas({
   thermalGrid, currentTime, siteLat, siteLon,
-  siteMarkers, onSiteClick, onThermalInfoChange, dismissRef, initialPinGeoRef, airspaceFeature, allAirspace,
+  siteMarkers, onSiteClick, onThermalInfoChange, dismissRef, initialPinGeoRef, zonesRef, hideOverlayRef,
   sizeKey, savedCenterLat, savedCenterLon, savedZoom,
   onTransformChange, windGrid, showWind, zoomSetpoints = DEFAULT_ZOOM_SETPOINTS,
   basemapIntensityRef, showLabelsRef, baseMapRef,
@@ -97,10 +96,6 @@ export const ThermalCanvas = memo(function ThermalCanvas({
 }: ThermalCanvasProps) {
   const siteMarkersRef = useRef(siteMarkers);
   siteMarkersRef.current = siteMarkers;
-  const airspaceRef = useRef(airspaceFeature);
-  airspaceRef.current = airspaceFeature;
-  const allAirspaceRef = useRef(allAirspace);
-  allAirspaceRef.current = allAirspace;
   const onThermalInfoChangeRef = useRef(onThermalInfoChange);
   onThermalInfoChangeRef.current = onThermalInfoChange;
   // Held in a ref, as WindCanvas does, so retuning the setpoints does not
@@ -170,8 +165,9 @@ export const ThermalCanvas = memo(function ThermalCanvas({
       },
       draw: (c, res: { overlay: ReturnType<typeof createThermalOverlay>; field: ReturnType<typeof createCumulusField> }) => {
         // Radar on → hide the thermal data overlay + cumulus so the rain reads
-        // over the bare basemap. Airspace, markers and tap-to-read stay.
-        if (radarEnabledRef?.current) return;
+        // over the bare basemap ("Map" layer: same, with no rain). Airspace,
+        // markers and tap-to-read stay.
+        if (radarEnabledRef?.current || hideOverlayRef?.current) return;
         maybeRebuildThermalOverlay(res.overlay, c.transform, c.transformRef, c.projection, currentTimeRef, thermalGrid, tuningRef.current);
         drawThermalOverlay(c.ctx, res.overlay, c.transform);
         rebuildCumulusField(res.field, res.overlay, c.transform);
@@ -185,7 +181,7 @@ export const ThermalCanvas = memo(function ThermalCanvas({
     const windLayer: MapLayer<any> = {
       create: (w: number, h: number) => createParticlePool(w, h),
       draw: (c, p: ReturnType<typeof createParticlePool>) => {
-        if (radarEnabledRef?.current) return;
+        if (radarEnabledRef?.current || hideOverlayRef?.current) return;
         updateAndDrawParticles(
           c.ctx, p, c.width, c.height, c.transform, c.projection,
           currentTimeRef.current, windGrid!, zoomSetpointsRef.current,
@@ -194,80 +190,8 @@ export const ThermalCanvas = memo(function ThermalCanvas({
       },
     };
 
-    // Airspace outlines. Two modes, composable:
-    //  - `allAirspace`: every sector, drawn faint and viewport-culled (the
-    //    "Airspace ON" toggle) — projected geo→screen like the readout inverse.
-    //  - `airspaceFeature`: one conflicting sector the pilot tapped, emphasised
-    //    on top so it stands out even when everything is shown.
-    // Lazily cache a [minLng,minLat,maxLng,maxLat] bbox on each feature so the
-    // per-frame cull over ~1800 sectors is a cheap comparison, not a re-scan.
-    const featureBbox = (f: GeoJSON.Feature): number[] | null => {
-      if ((f as any).bbox) return (f as any).bbox;
-      const g = f.geometry;
-      if (!g) return null;
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      const scan = (rings: number[][][]) => {
-        for (const ring of rings) for (const [x, y] of ring) {
-          if (x < minX) minX = x; if (x > maxX) maxX = x;
-          if (y < minY) minY = y; if (y > maxY) maxY = y;
-        }
-      };
-      if (g.type === 'Polygon') scan(g.coordinates as number[][][]);
-      else if (g.type === 'MultiPolygon') for (const poly of g.coordinates as number[][][][]) scan(poly);
-      else return null;
-      return ((f as any).bbox = [minX, minY, maxX, maxY]);
-    };
-    const drawAirspaceFeature = (c: any, f: GeoJSON.Feature | null | undefined, fillAlpha: number, lineWidth: number) => {
-      if (!f?.geometry) return;
-      const rings: number[][][] = [];
-      if (f.geometry.type === 'Polygon') rings.push(...(f.geometry.coordinates as number[][][]));
-      else if (f.geometry.type === 'MultiPolygon') for (const poly of f.geometry.coordinates as number[][][][]) rings.push(...poly);
-      else return;
-      const colors = getAirspaceFeatureColor(f.properties as any);
-      const { ctx } = c;
-      ctx.save();
-      ctx.beginPath();
-      for (const ring of rings) {
-        let started = false;
-        for (const coord of ring) {
-          const proj = c.projection([coord[0], coord[1]] as [number, number]);
-          if (!proj) continue;
-          const [x, y] = c.transform.apply(proj);
-          if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-      }
-      ctx.fillStyle = colors.fill;
-      ctx.globalAlpha = fillAlpha;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = colors.stroke;
-      ctx.lineWidth = lineWidth;
-      ctx.stroke();
-      ctx.restore();
-    };
-    const airspace: MapLayer<any> = {
-      draw: (c) => {
-        const all = allAirspaceRef.current;
-        if (all?.features?.length) {
-          // Visible geo bounds from the screen corners; skip sectors whose bbox
-          // doesn't intersect so we only project what's actually on screen.
-          let vMinX = Infinity, vMinY = Infinity, vMaxX = -Infinity, vMaxY = -Infinity;
-          for (const [sx, sy] of [[0, 0], [c.width, 0], [0, c.height], [c.width, c.height]] as [number, number][]) {
-            const g = c.projection.invert!(c.transform.invert([sx, sy]));
-            if (!g) continue;
-            if (g[0] < vMinX) vMinX = g[0]; if (g[0] > vMaxX) vMaxX = g[0];
-            if (g[1] < vMinY) vMinY = g[1]; if (g[1] > vMaxY) vMaxY = g[1];
-          }
-          for (const f of all.features) {
-            const b = featureBbox(f);
-            if (b && (b[2] < vMinX || b[0] > vMaxX || b[3] < vMinY || b[1] > vMaxY)) continue;
-            drawAirspaceFeature(c, f, 0.08, 1.2);
-          }
-        }
-        drawAirspaceFeature(c, airspaceRef.current, 0.22, 2.5);
-      },
-    };
+    // Airspace + LZ outlines (shared with the wind map), under the site markers.
+    const airspace = createZonesLayer(zonesRef);
 
     // Layer last: site markers — always on top so pins remain interactive.
     const markers: MapLayer<any> = {
