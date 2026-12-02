@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
+import type { ReactNode } from 'react';
 import { Altitude } from '@/components/Altitude';
 import { Loader2, Maximize2, Minimize2, Crosshair, Wind, Thermometer, Info, X, LineChart, ChartLine, CloudRain, Play, Pause, ChevronDown, RadioTower } from 'lucide-react';
 import { useLiveStations } from '@/hooks/useLiveStations';
@@ -12,6 +13,8 @@ import { LayerSelector, type LayerOption } from './windmap/LayerSelector';
 import { RADAR_LEGEND_CSS, RADAR_TICKS, sampleRadarAt, formatMmhr, type RadarSample } from './windmap/radarTiles';
 
 import { RadarTicks } from './windmap/RadarTicks';
+import type { BaseMap } from './windmap/MapCanvas';
+import { ESRI_WORLD_IMAGERY_ATTRIBUTION } from '@/lib/esriTiles';
 
 const RADAR_OPACITY_KEY = 'skyhigh.radarOpacity.v2';
 import { useRainviewer } from '@/hooks/useRainviewer';
@@ -161,6 +164,20 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     showLabelsRef.current = showMapLabels;
     try { localStorage.setItem('skyhigh.showMapLabels', String(showMapLabels)); } catch { /* private mode */ }
   }, [showMapLabels]);
+  // Base map: CARTO light map or Esri satellite imagery. Shared by all layers,
+  // remembered per browser; the "Base map" slider and town-names toggle work on
+  // whichever is showing. A ref feeds the frame loop, so switching never remounts.
+  const [baseMap, setBaseMapState] = useState<BaseMap>(() => {
+    try { return localStorage.getItem('skyhigh.weatherMap.baseMap') === 'satellite' ? 'satellite' : 'map'; } catch { return 'map'; }
+  });
+  const baseMapRef = useRef<BaseMap>(baseMap);
+  const setBaseMap = useCallback((b: BaseMap) => {
+    setBaseMapState(b);
+    baseMapRef.current = b;
+    try { localStorage.setItem('skyhigh.weatherMap.baseMap', b); } catch { /* private mode */ }
+    // Imagery has no place names of its own: turn the labels on with it.
+    if (b === 'satellite') setShowMapLabels(true);
+  }, []);
 
   // ── Rain-radar overlay (RainViewer) ──────────────────────────────────────
   // Shared by both maps, same ref pattern as the basemap controls: React state
@@ -744,7 +761,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   // length. The narrow w-12 label lets the track run a little longer leftwards.
   const cardSlider = (
     label: string, value: number, onChange: (v: number) => void, title: string,
-    min = 0, labelActive?: boolean, onLabelClick?: () => void,
+    min = 0, labelActive?: boolean, onLabelClick?: () => void, beforeSlider?: ReactNode,
   ) => (
     <div className="flex items-center gap-2" onPointerDown={(e) => e.stopPropagation()} title={title}>
       {onLabelClick ? (
@@ -752,6 +769,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
       ) : (
         <span className="text-[10px] text-white/75 tracking-wide shrink-0 w-14 text-left">{label}</span>
       )}
+      {beforeSlider}
       <div className="relative flex-1 flex items-center">
         <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-1 rounded-full bg-sky-500/70 pointer-events-none" />
         <input
@@ -768,10 +786,26 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   const opacitySlider = cardSlider('Opacity', Math.round(radarOpacity * 100), v => setRadarOpacity(Math.max(0.1, v / 100)), 'Rain radar opacity', 10);
   // Map control: the slider sets base-map detail; tapping the MAP label toggles
   // town names (sky when on). Combines the old Detail slider + Labels toggle.
+  // The Map | Satellite toggle sits between the label and the slider.
+  const baseMapToggle = (
+    <div className="flex shrink-0 rounded-full bg-white/10 p-0.5" role="group" aria-label="Base map">
+      {(['map', 'satellite'] as const).map(b => (
+        <button
+          key={b}
+          onClick={(e) => { e.stopPropagation(); setBaseMap(b); }}
+          aria-pressed={baseMap === b}
+          className={`rounded-full px-1.5 py-px text-[10px] leading-tight transition-colors ${baseMap === b ? 'bg-sky-500 text-white font-semibold' : 'text-white/60 hover:text-white/90'}`}
+          data-basemap={b}
+        >
+          {b === 'map' ? 'Map' : 'Satellite'}
+        </button>
+      ))}
+    </div>
+  );
   const mapSlider = cardSlider(
     'Base map', Math.round(basemapIntensity * 100), v => setBasemapIntensity(v / 100),
-    'Base-map detail (slider) · tap MAP to toggle town names',
-    0, showMapLabels, () => setShowMapLabels(v => !v),
+    'Map or satellite · slider = base-map detail · tap BASE MAP to toggle town names',
+    0, showMapLabels, () => setShowMapLabels(v => !v), baseMapToggle,
   );
 
   // Forecast time stepper — four pill buttons in the card (a slider over 3–7 days
@@ -1038,6 +1072,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                 zoomSetpoints={zoomSetpoints}
                 basemapIntensityRef={basemapIntensityRef}
                 showLabelsRef={showLabelsRef}
+                baseMapRef={baseMapRef}
                 radarEnabledRef={radarEnabledRef}
                 radarOpacityRef={radarOpacityRef}
                 radarFrameRef={radarFrameRef}
@@ -1075,6 +1110,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               onTransformChange={handleTransformChange}
               basemapIntensityRef={basemapIntensityRef}
               showLabelsRef={showLabelsRef}
+              baseMapRef={baseMapRef}
               radarEnabledRef={radarEnabledRef}
               radarOpacityRef={radarOpacityRef}
               radarFrameRef={radarFrameRef}
@@ -1376,7 +1412,11 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                 {radarEnabled && opacitySlider}
                 <div className="border-t border-white/10" />
                 {mapSlider}
-                {radarEnabled && <div className="text-[9px] text-white/40">© RainViewer</div>}
+                {(radarEnabled || baseMap === 'satellite') && (
+                  <div className="text-[9px] text-white/40">
+                    {[radarEnabled && '© RainViewer', baseMap === 'satellite' && ESRI_WORLD_IMAGERY_ATTRIBUTION.replace('&copy;', '©')].filter(Boolean).join(' · ')}
+                  </div>
+                )}
               </div>
             </div>
           );

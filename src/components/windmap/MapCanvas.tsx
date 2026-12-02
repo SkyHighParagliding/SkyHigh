@@ -9,6 +9,7 @@ import type { SiteMarker } from '../windMapTypes';
 import { toMelbourneDate } from '@/utils/closureStatus';
 import { tileCoordsFor, prefetchTile } from './terrainTiles';
 import { RADAR_MAX_Z, radarTileUrl, recolourRadarTile } from './radarTiles';
+import { ESRI_WORLD_IMAGERY_URL, ESRI_PLACE_LABELS_URL, esriTileUrl } from '@/lib/esriTiles';
 
 /** Slate wash over the base map while the rain radar is shown. */
 const RADAR_BASE_DIM = 'rgba(40, 50, 64, 0.18)';
@@ -22,9 +23,28 @@ const TILE_CACHE_MAX = 400;
 
 type TileResult = ReturnType<ReturnType<typeof d3tile>>;
 
+// Satellite (Esri World Imagery) is drawn from z17 tiles and scaled up past it:
+// rural Victoria returns grey "Map data not yet available" tiles above ~z18,
+// and the map zooms to z20. The place labels are text, so they go a bit further.
+const SATELLITE_MAX_Z = 17;
+const SATELLITE_LABELS_MAX_Z = 19;
+
+/** Where on an ancestor tile (at most maxZ) an on-screen tile at z/x/y sits, in
+ *  256 px tile units. At z <= maxZ this is the tile itself, full size. */
+function ancestorTile(z: number, x: number, y: number, maxZ: number) {
+  const az = Math.min(z, maxZ);
+  const dz = z - az;
+  const ax = x >> dz;
+  const ay = y >> dz;
+  const sub = Math.max(1, 256 >> dz);
+  return { az, ax, ay, sub, sx: (x - (ax << dz)) * sub, sy: (y - (ay << dz)) * sub };
+}
+
 // ---------------------------------------------------------------------------
 // Public types
 // ---------------------------------------------------------------------------
+
+export type BaseMap = 'map' | 'satellite';
 
 export interface MapRenderContext {
   ctx: CanvasRenderingContext2D;
@@ -109,6 +129,9 @@ interface MapCanvasProps {
    *  `light_only_labels` tiles are drawn *on top* of the overlay so names stay
    *  readable above the heat/speed colours. Held in a ref, same rationale. */
   showLabelsRef?: React.MutableRefObject<boolean>;
+  /** Live base map: CARTO light (default) or Esri satellite imagery. Read in
+   *  the frame loop, so switching never remounts the map. */
+  baseMapRef?: React.MutableRefObject<BaseMap>;
   /** Live on/off for the RainViewer rain-radar overlay. Refs so the radar loop
    *  and opacity slider drive the frame loop without re-rendering the map. */
   radarEnabledRef?: React.MutableRefObject<boolean>;
@@ -227,6 +250,7 @@ export const MapCanvas = memo(function MapCanvas({
   pinnedCrosshairColor,
   basemapIntensityRef,
   showLabelsRef,
+  baseMapRef,
   radarEnabledRef,
   radarOpacityRef,
   radarFrameRef,
@@ -511,17 +535,31 @@ export const MapCanvas = memo(function MapCanvas({
       const basemapIntensity = basemapIntensityRef?.current ?? 0;
       // Collected during this first pass so the "base map detail" slider can
       // re-draw the same tiles with `multiply` after the overlay (see below).
-      const drawnTiles: { img: CanvasImageSource; x: number; y: number; s: number }[] = [];
+      // sx/sy/sw = the source crop in image pixels (the whole tile, except for
+      // satellite scaled up past SATELLITE_MAX_Z).
+      const drawnTiles: { img: HTMLImageElement; sx: number; sy: number; sw: number; x: number; y: number; s: number }[] = [];
+      const satellite = baseMapRef?.current === 'satellite';
 
       for (const d of tiles) {
-        const tileKey2 = `${d[2]}/${d[0]}/${d[1]}`;
-        const url = `https://basemaps.cartocdn.com/rastertiles/light_nolabels/${tileKey2}${dpr > 1 ? '@2x' : ''}.png?key=${import.meta.env.VITE_CARTO_API_KEY}`;
-        const img = loadTile(tileKey2, url);
+        const x = (d[0] + tiles.translate[0]) * tiles.scale;
+        const y = (d[1] + tiles.translate[1]) * tiles.scale;
+        let img: HTMLImageElement | null;
+        let sx = 0, sy = 0, sw = 256;
+        if (satellite) {
+          const a = ancestorTile(d[2], d[0], d[1], SATELLITE_MAX_Z);
+          img = loadTile(`S${a.az}/${a.ax}/${a.ay}`, esriTileUrl(ESRI_WORLD_IMAGERY_URL, a.az, a.ax, a.ay));
+          sx = a.sx; sy = a.sy; sw = a.sub;
+        } else {
+          const tileKey2 = `${d[2]}/${d[0]}/${d[1]}`;
+          img = loadTile(tileKey2, `https://basemaps.cartocdn.com/rastertiles/light_nolabels/${tileKey2}${dpr > 1 ? '@2x' : ''}.png?key=${import.meta.env.VITE_CARTO_API_KEY}`);
+        }
         if (img && img.complete && img.naturalWidth > 0) {
-          const x = (d[0] + tiles.translate[0]) * tiles.scale;
-          const y = (d[1] + tiles.translate[1]) * tiles.scale;
-          ctx.drawImage(img, x, y, tiles.scale, tiles.scale);
-          if (basemapIntensity > 0) drawnTiles.push({ img, x, y, s: tiles.scale });
+          const k = img.naturalWidth / 256; // CARTO @2x tiles are 512 px
+          // Satellite tiles overlap by 1 px: on dark imagery the sub-pixel gaps
+          // between tiles would show the light canvas background as thin lines.
+          const t = { img, sx: sx * k, sy: sy * k, sw: sw * k, x, y, s: tiles.scale + (satellite ? 1 : 0) };
+          ctx.drawImage(img, t.sx, t.sy, t.sw, t.sw, x, y, t.s, t.s);
+          if (basemapIntensity > 0) drawnTiles.push(t);
         }
       }
 
@@ -579,7 +617,7 @@ export const MapCanvas = memo(function MapCanvas({
         ctx.save();
         ctx.globalCompositeOperation = 'multiply';
         ctx.globalAlpha = basemapIntensity;
-        for (const t of drawnTiles) ctx.drawImage(t.img, t.x, t.y, t.s, t.s);
+        for (const t of drawnTiles) ctx.drawImage(t.img, t.sx, t.sy, t.sw, t.sw, t.x, t.y, t.s, t.s);
         ctx.restore();
       }
 
@@ -588,6 +626,18 @@ export const MapCanvas = memo(function MapCanvas({
       // CARTO's transparent `light_only_labels` tiles — text only, ~1 KB each.
       if (showLabelsRef?.current) {
         for (const d of tiles) {
+          if (satellite) {
+            // Esri place names + boundaries (light text with halos) over the
+            // imagery; CARTO's grey text would be lost on it.
+            const a = ancestorTile(d[2], d[0], d[1], SATELLITE_LABELS_MAX_Z);
+            const eimg = loadTile(`E${a.az}/${a.ax}/${a.ay}`, esriTileUrl(ESRI_PLACE_LABELS_URL, a.az, a.ax, a.ay));
+            if (eimg && eimg.complete && eimg.naturalWidth > 0) {
+              const x = (d[0] + tiles.translate[0]) * tiles.scale;
+              const y = (d[1] + tiles.translate[1]) * tiles.scale;
+              ctx.drawImage(eimg, a.sx, a.sy, a.sub, a.sub, x, y, tiles.scale, tiles.scale);
+            }
+            continue;
+          }
           const lk = `${d[2]}/${d[0]}/${d[1]}`;
           const lurl = `https://basemaps.cartocdn.com/rastertiles/light_only_labels/${lk}${dpr > 1 ? '@2x' : ''}.png?key=${import.meta.env.VITE_CARTO_API_KEY}`;
           const limg = loadTile(`L${lk}`, lurl);

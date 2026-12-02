@@ -16,7 +16,7 @@ import { drawSiteMarkers } from './siteMarkerRenderer';
 import { getAirspaceColor } from '@/lib/xcMapUtils';
 import { MapCanvas } from './MapCanvas';
 import type { LiveStation } from '../../../shared/stations';
-import type { MapLayer, MapPin } from './MapCanvas';
+import type { MapLayer, MapPin, BaseMap } from './MapCanvas';
 
 /**
  * The wind map draws white trails over a black basemap. The thermal map's
@@ -67,6 +67,8 @@ interface ThermalCanvasProps {
   basemapIntensityRef?: React.MutableRefObject<number>;
   /** Live town-name labels toggle, forwarded to MapCanvas. */
   showLabelsRef?: React.MutableRefObject<boolean>;
+  /** Live base map choice, forwarded to MapCanvas. */
+  baseMapRef?: React.MutableRefObject<BaseMap>;
   /** Rain-radar overlay refs, forwarded to MapCanvas. */
   radarEnabledRef?: React.MutableRefObject<boolean>;
   radarOpacityRef?: React.MutableRefObject<number>;
@@ -89,7 +91,7 @@ export const ThermalCanvas = memo(function ThermalCanvas({
   siteMarkers, onSiteClick, onThermalInfoChange, dismissRef, initialPinGeoRef, airspaceFeature, allAirspace,
   sizeKey, savedCenterLat, savedCenterLon, savedZoom,
   onTransformChange, windGrid, showWind, zoomSetpoints = DEFAULT_ZOOM_SETPOINTS,
-  basemapIntensityRef, showLabelsRef,
+  basemapIntensityRef, showLabelsRef, baseMapRef,
   radarEnabledRef, radarOpacityRef, radarFrameRef,
   stationsRef, speedUnitRef, selectedStationIdRef, stationsFadedRef, onStationClick,
 }: ThermalCanvasProps) {
@@ -395,6 +397,7 @@ export const ThermalCanvas = memo(function ThermalCanvas({
       pinnedCrosshairColor="rgb(249, 115, 22)"
       basemapIntensityRef={basemapIntensityRef}
       showLabelsRef={showLabelsRef}
+      baseMapRef={baseMapRef}
       radarEnabledRef={radarEnabledRef}
       radarOpacityRef={radarOpacityRef}
       radarFrameRef={radarFrameRef}

@@ -10,7 +10,7 @@ import { drawSiteMarkers, drawSingleSiteMarker } from './siteMarkerRenderer';
 import { fetchElevationAt } from './elevationPoint';
 import { MapCanvas } from './MapCanvas';
 import type { LiveStation } from '../../../shared/stations';
-import type { MapLayer, MapPin } from './MapCanvas';
+import type { MapLayer, MapPin, BaseMap } from './MapCanvas';
 
 interface WindCanvasProps {
   windGrid: WindGrid;
@@ -43,6 +43,8 @@ interface WindCanvasProps {
   basemapIntensityRef?: React.MutableRefObject<number>;
   /** Live town-name labels toggle, forwarded to MapCanvas. */
   showLabelsRef?: React.MutableRefObject<boolean>;
+  /** Live base map choice, forwarded to MapCanvas. */
+  baseMapRef?: React.MutableRefObject<BaseMap>;
   /** Rain-radar overlay refs, forwarded to MapCanvas. */
   radarEnabledRef?: React.MutableRefObject<boolean>;
   radarOpacityRef?: React.MutableRefObject<number>;
@@ -65,7 +67,7 @@ export const WindCanvas = memo(function WindCanvas({
   onZoomChange, zoomSetpoints = DEFAULT_ZOOM_SETPOINTS,
   siteMarkers, onSiteClick, onWindInfoChange, dismissRef, initialPinGeoRef,
   sizeKey, initialZoomK, savedCenterLat, savedCenterLon, savedZoom,
-  onTransformChange, siteStatus, siteUpcomingClosureDates, basemapIntensityRef, showLabelsRef,
+  onTransformChange, siteStatus, siteUpcomingClosureDates, basemapIntensityRef, showLabelsRef, baseMapRef,
   radarEnabledRef, radarOpacityRef, radarFrameRef,
   stationsRef, speedUnitRef, selectedStationIdRef, stationsFadedRef, onStationClick,
 }: WindCanvasProps) {
@@ -251,6 +253,7 @@ export const WindCanvas = memo(function WindCanvas({
       pinnedCrosshairColor="rgb(56, 189, 248)"
       basemapIntensityRef={basemapIntensityRef}
       showLabelsRef={showLabelsRef}
+      baseMapRef={baseMapRef}
       radarEnabledRef={radarEnabledRef}
       radarOpacityRef={radarOpacityRef}
       radarFrameRef={radarFrameRef}

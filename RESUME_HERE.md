@@ -5,6 +5,10 @@
 
 **Flight log (raised 8 Nov):** Jon wants recording to become a flight log for XC and coastal sites that records on the phone and uploads when signal returns. Needs planning, nothing built: `wiki/future/flight-log-plan.md`. Flight History and IGC/GPX/KML export already exist at XC → Flight History (`/xc/flights`).
 
+## Satellite base map (2026-12-02)
+- Weather maps (Wind / Thermal / Radar, inline and fullscreen) have a **Map | Satellite** toggle on the card's Base map row. Satellite = Esri World Imagery (keyless, same source as the XC Satellite layer, now shared in `src/lib/esriTiles.ts`) with Esri place labels on top; drawn from z17 tiles and scaled up past it; 1 px tile overlap so no seams. Choice remembered per browser (`skyhigh.weatherMap.baseMap`); switching to Satellite turns town names on. The Base map slider still runs the darkening pass on either base: around 50% reads well on imagery, 100% also dims the site markers. No CSP or `sw.js` change.
+- After deploy: on a site page's wind map switch to Satellite and check DevTools → Console for `Refused to connect` / `Refused to load` (if any, it's the CSP: stop and report).
+
 ## Session 87, continued (2026-11-14)
 - `5c1be99` (deployed): BOM station coordinates now come from BOM's own station list (29 of 100 hand-typed ones were >8 km off; South Channel Island was 20 km east, on land).
 - `c8d4a8b` (deployed): Flinders West Head (`livewind-2010`) drawn on its beacon in Flinders Bight (-38.4664, 145.0541) from Jon's chart; Ports Victoria publishes a deliberately wrong spot. Override in `STATION_POSITION_OVERRIDES` (`server/weather-utils.ts`).

@@ -977,3 +977,6 @@ Last updated: 2026-10-08
 **Detail:** `wiki/12-map-ui-style-guide.md` §13; `src/components/windmap/radarTiles.ts`.  
 **Reversibility:** Easy (draw the raw tile again).  
 **Confirms:** DECISION-015, DECISION-016.
+
+### Weather maps: Map / Satellite base (2026-12-02)
+- Weather maps: Map / Satellite base toggle (Esri World Imagery, keyless, same source as the XC Satellite layer, with the Esri place-labels reference layer on top). Upgrade path if Esri terms or limits become an issue: an ArcGIS Location Platform key (2M free basemap tiles/month).

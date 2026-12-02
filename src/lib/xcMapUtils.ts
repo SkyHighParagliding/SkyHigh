@@ -1,4 +1,5 @@
 import L from 'leaflet';
+import { ESRI_WORLD_IMAGERY_URL, ESRI_WORLD_IMAGERY_ATTRIBUTION, esriTileUrl } from './esriTiles';
 
 export interface WindData {
   windSpeed: number | null;
@@ -171,9 +172,9 @@ export const BASEMAPS = [
   {
     id: 'satellite',
     label: 'Satellite',
-    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    attribution: '&copy; Esri, Maxar, Earthstar Geographics',
-    preview: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/5/19/29',
+    url: ESRI_WORLD_IMAGERY_URL,
+    attribution: ESRI_WORLD_IMAGERY_ATTRIBUTION,
+    preview: esriTileUrl(ESRI_WORLD_IMAGERY_URL, 5, 29, 19),
   },
 ];
 
