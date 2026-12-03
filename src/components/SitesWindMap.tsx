@@ -132,44 +132,22 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   const [showWindOnThermal, setShowWindOnThermal] = useState(false);
   const [mapMode, setMapMode] = useState<'today' | '7day'>('today');
   const [viewMode, setViewMode] = useState<'wind' | 'thermal'>('wind');
-  // "Base map detail" — 0–1 personal preference, shared by both maps and
-  // remembered per browser. Held in a ref too, so dragging the slider updates the
-  // canvas frame loop live without re-rendering the map (see MapCanvas).
-  const [basemapIntensity, setBasemapIntensity] = useState<number>(() => {
-    const v = typeof localStorage !== 'undefined' ? localStorage.getItem('skyhigh.basemapIntensity') : null;
-    const n = v == null ? NaN : Number(v);
-    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
-  });
-  // `basemapIntensity` is the pilot's slider POSITION (0–1), remembered per browser.
-  // The effective multiply alpha is that position mapped into an admin-set floor/
-  // ceiling band (Admin → Forecast → Base-map detail range), separate per map
-  // because the wind and thermal overlays bury the base by different amounts.
-  useEffect(() => {
-    try { localStorage.setItem('skyhigh.basemapIntensity', String(basemapIntensity)); } catch { /* private mode */ }
-  }, [basemapIntensity]);
+  // Base-map detail: fixed at the top of the admin band (Admin → Forecast →
+  // Base-map detail range, separate per map because the wind and thermal
+  // overlays bury the base by different amounts). The pilot slider was removed
+  // 3 Dec 2026 (Jon always ran it full right). Ref feeds MapCanvas's frame loop.
   const basemapIntensityRef = useRef(0);
   useEffect(() => {
     const numOr = (v: unknown, d: number) => { const n = parseFloat(String(v)); return Number.isFinite(n) ? n : d; };
     const floorPct = viewMode === 'thermal' ? numOr(settings.thermalBasemapDetailFloorPct, 0) : numOr(settings.windBasemapDetailFloorPct, 0);
     const ceilPct  = viewMode === 'thermal' ? numOr(settings.thermalBasemapDetailCeilPct, 100) : numOr(settings.windBasemapDetailCeilPct, 100);
-    const lo = Math.min(floorPct, ceilPct) / 100;
-    const hi = Math.max(floorPct, ceilPct) / 100;
-    const pos = Math.min(1, Math.max(0, basemapIntensity));
-    basemapIntensityRef.current = lo + pos * (hi - lo);
-  }, [basemapIntensity, viewMode, settings.windBasemapDetailFloorPct, settings.windBasemapDetailCeilPct, settings.thermalBasemapDetailFloorPct, settings.thermalBasemapDetailCeilPct]);
-  // Town-name labels toggle (the map icon in front of the slider). Drawn on top of
-  // the overlay so names stay readable. Shared by both maps, remembered per browser.
-  const [showMapLabels, setShowMapLabels] = useState<boolean>(() => {
-    try { return localStorage.getItem('skyhigh.showMapLabels') === 'true'; } catch { return false; }
-  });
-  const showLabelsRef = useRef(showMapLabels);
-  useEffect(() => {
-    showLabelsRef.current = showMapLabels;
-    try { localStorage.setItem('skyhigh.showMapLabels', String(showMapLabels)); } catch { /* private mode */ }
-  }, [showMapLabels]);
+    basemapIntensityRef.current = Math.max(floorPct, ceilPct) / 100;
+  }, [viewMode, settings.windBasemapDetailFloorPct, settings.windBasemapDetailCeilPct, settings.thermalBasemapDetailFloorPct, settings.thermalBasemapDetailCeilPct]);
+  // Town names and roads labels: always on (the toggle was removed 3 Dec 2026).
+  const showLabelsRef = useRef(true);
   // Base map: CARTO light map, OpenTopoMap or Esri satellite imagery. Shared by all layers,
-  // remembered per browser; the "Base map" slider and town-names toggle work on
-  // whichever is showing. A ref feeds the frame loop, so switching never remounts.
+  // remembered per browser; chosen in the Layers menu. A ref feeds the frame loop,
+  // so switching never remounts.
   const [baseMap, setBaseMapState] = useState<BaseMap>(() => {
     try { const v = localStorage.getItem('skyhigh.weatherMap.baseMap'); return v === 'satellite' || v === 'topo' ? v : 'map'; } catch { return 'map'; }
   });
@@ -178,8 +156,6 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     setBaseMapState(b);
     baseMapRef.current = b;
     try { localStorage.setItem('skyhigh.weatherMap.baseMap', b); } catch { /* private mode */ }
-    // Imagery has no place names of its own: turn the labels on with it.
-    if (b === 'satellite') setShowMapLabels(true);
   }, []);
 
   // ── Rain-radar overlay (RainViewer) ──────────────────────────────────────
@@ -810,7 +786,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
           type="button"
           onClick={() => setLayersMenuOpen(v => !v)}
           aria-expanded={layersMenuOpen}
-          title="Stations, airspace and landing zones"
+          title="Base map, stations, airspace and landing zones"
           aria-label="Layers"
           className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide transition-colors ${layersOnCount ? 'bg-white/15 text-emerald-400' : 'text-white/55 hover:text-white/85'}`}
           data-layers-menu
@@ -826,6 +802,23 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
       </div>
       {layersMenuOpen && (
         <div className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 z-50 w-56 max-w-[calc(100vw-2rem)] rounded-lg bg-black/85 backdrop-blur-md border border-white/10 p-1 shadow-xl">
+          <div className="px-2 pt-1 pb-1.5 mb-1 border-b border-white/10">
+            <span className="block text-[11px] font-semibold text-white/90 mb-1">Base map</span>
+            <div className="flex rounded-full bg-white/10 p-0.5" role="group" aria-label="Base map">
+              {(['map', 'topo', 'satellite'] as const).map(b => (
+                <button
+                  key={b}
+                  type="button"
+                  onClick={() => setBaseMap(b)}
+                  aria-pressed={baseMap === b}
+                  className={`flex-1 rounded-full px-1.5 py-0.5 text-[10px] leading-tight transition-colors ${baseMap === b ? 'bg-sky-500 text-white font-semibold' : 'text-white/60 hover:text-white/90'}`}
+                  data-basemap={b}
+                >
+                  {b === 'map' ? 'Map' : b === 'topo' ? 'Topo' : 'Satellite'}
+                </button>
+              ))}
+            </div>
+          </div>
           {layerRow(stationsOn, () => setStationsOn(v => !v),
             <span className="inline-flex items-center gap-1"><RadioTower className="w-3 h-3" /> Stations{stationsError && <span className="text-red-400 font-normal"> · unavailable</span>}</span>,
             mapIsNow ? 'Live wind observed now' : 'Live wind observed now (not at the map time)', 'stations')}
@@ -872,29 +865,6 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   );
   // Rain controls.
   const opacitySlider = cardSlider('Opacity', Math.round(radarOpacity * 100), v => setRadarOpacity(Math.max(0.1, v / 100)), 'Rain radar opacity', 10);
-  // Map control: the slider sets base-map detail; tapping the MAP label toggles
-  // town names (sky when on). Combines the old Detail slider + Labels toggle.
-  // The Map | Topo | Satellite toggle sits between the label and the slider.
-  const baseMapToggle = (
-    <div className="flex shrink-0 rounded-full bg-white/10 p-0.5" role="group" aria-label="Base map">
-      {(['map', 'topo', 'satellite'] as const).map(b => (
-        <button
-          key={b}
-          onClick={(e) => { e.stopPropagation(); setBaseMap(b); }}
-          aria-pressed={baseMap === b}
-          className={`rounded-full px-1.5 py-px text-[10px] leading-tight transition-colors ${baseMap === b ? 'bg-sky-500 text-white font-semibold' : 'text-white/60 hover:text-white/90'}`}
-          data-basemap={b}
-        >
-          {b === 'map' ? 'Map' : b === 'topo' ? 'Topo' : 'Satellite'}
-        </button>
-      ))}
-    </div>
-  );
-  const mapSlider = cardSlider(
-    'Base map', Math.round(basemapIntensity * 100), v => setBasemapIntensity(v / 100),
-    'Map, topographic or satellite · slider = base-map detail · tap BASE MAP to toggle town names',
-    0, showMapLabels, () => setShowMapLabels(v => !v), baseMapToggle,
-  );
 
   // Forecast time stepper — four pill buttons in the card (a slider over 3–7 days
   // was too fiddly on a phone). Days 1–3 use the hourly grid (1 h steps on
@@ -1511,21 +1481,17 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   )}
                 </div>
               )}
-              <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1.5">
-                {!mapOnly && (
-                  <>
-                    {scaleBlock}
-                    {radarEnabled && opacitySlider}
-                    <div className="border-t border-white/10" />
-                  </>
-                )}
-                {mapSlider}
-                {(radarEnabled || baseMap !== 'map') && (
-                  <div className="text-[9px] text-white/40">
-                    {[radarEnabled && '© RainViewer', baseMap === 'satellite' && ESRI_WORLD_IMAGERY_ATTRIBUTION.replace('&copy;', '©'), baseMap === 'topo' && OPENTOPOMAP_ATTRIBUTION].filter(Boolean).join(' · ')}
-                  </div>
-                )}
-              </div>
+              {(!mapOnly || radarEnabled || baseMap !== 'map') && (
+                <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1.5">
+                  {!mapOnly && scaleBlock}
+                  {!mapOnly && radarEnabled && opacitySlider}
+                  {(radarEnabled || baseMap !== 'map') && (
+                    <div className="text-[9px] text-white/40">
+                      {[radarEnabled && '© RainViewer', baseMap === 'satellite' && ESRI_WORLD_IMAGERY_ATTRIBUTION.replace('&copy;', '©'), baseMap === 'topo' && OPENTOPOMAP_ATTRIBUTION].filter(Boolean).join(' · ')}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
 
