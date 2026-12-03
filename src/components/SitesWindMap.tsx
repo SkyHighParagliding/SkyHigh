@@ -916,9 +916,12 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   const stepFwd = () => goToTime(onLongGrid ? (nextLong ?? currentTime) : currentTime + HOUR, 1);
   const backLabel = onLongGrid && prevLong !== undefined ? `-${fmtGap(currentTime - prevLong)}` : '-1h';
   const fwdLabel = onLongGrid && nextLong !== undefined ? `+${fmtGap(nextLong - currentTime)}` : '+1h';
+  const forecastIsNow = mapMode === 'today' && Math.abs(currentTime - Date.now()) <= timeStep / 2;
   const PILL = 'h-7 min-w-[44px] px-2.5 rounded-full bg-white/10 hover:bg-white/20 active:bg-sky-500/40 text-[11px] font-semibold text-sky-400 tabular-nums disabled:opacity-30 disabled:pointer-events-none';
   const forecastSlider = (
     <div className="flex items-center gap-3" data-time-pills onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+      {/* Now: back to the hourly-grid step nearest the real time. */}
+      <button className={PILL} onClick={() => goToTime(Math.round(Date.now() / HOUR) * HOUR, 0)} disabled={forecastIsNow} title="Back to now">Now</button>
       <div className="flex items-center gap-1.5">
         <button className={PILL} onClick={stepBack} disabled={atStart} title="Earlier">{backLabel}</button>
         <button className={PILL} onClick={stepFwd} disabled={atEnd} title="Later">{fwdLabel}</button>
