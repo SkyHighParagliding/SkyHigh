@@ -993,4 +993,5 @@ Last updated: 2026-10-08
 **Rationale:** Map reuses radar's hide-the-overlay ref, so it's instant and keeps the tapped point; no new host or CSP change; LZs default on because they only appear zoomed in.  
 **Reversibility:** Easy.  
 **Blocked by:** Vicmap kept as the fallback if OpenTopoMap's tracks aren't enough (needs Jon's OK for the CSP change + a licence check).  
-**Confirms:** DECISION-015, DECISION-016 (Map is a 4th peer layer).
+**Confirms:** DECISION-015, DECISION-016 (Map is a 4th peer layer).  
+**Update 2026-12-07 (Jon):** the Map | Topo | Satellite choice moved into the Layers menu; the base-map detail slider (fixed at the admin ceiling) and town-names toggle (always on) were removed from the card. A 4th Layers tick, **Known power lines**, draws Vicmap Infrastructure – Power Line (CC BY 4.0, whole state, served as z12 tiles from our own server, so no CSP change). That's Vicmap *data*, not the Vicmap tile base, which is still only a fallback. Card additions: Now pill, airspace list on every layer, siteguide marking labels. See `wiki/12-map-ui-style-guide.md` rules 6, 11, 14.
