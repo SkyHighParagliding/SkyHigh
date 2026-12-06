@@ -36,7 +36,7 @@ import { precipDescription } from '@/lib/precip';
 import { haversineDistance } from '@/lib/utils';
 import { airspaceAt, airspaceLabel, airspacesAt } from '@/lib/airspaceConflict';
 import { isSiteguideMarking } from '@/lib/xcMapUtils';
-import { landingZonesAt, LANDING_KINDS } from '@/lib/landingZones';
+import { markingsAt, MARKING_KINDS } from '@/lib/siteguideMarkings';
 import { NO_ZONES, MARKINGS_MIN_ZOOM, type ZonesToDraw } from './windmap/zonesLayer';
 import { AirspaceRange } from './AirspaceRange';
 
@@ -494,11 +494,16 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     if (!showAllAirspace || tappedLat == null || tappedLon == null || !zones) return [];
     return airspacesAt(tappedLat, tappedLon, zones, AIRSPACE_WARN_SKIP);
   }, [showAllAirspace, tappedLat, tappedLon, zones]);
-  // Siteguide landing markings under the pin (Layers → Landing zones on).
+  // Siteguide markings under the pin (Layers → Landing zones on): shapes the pin
+  // is inside, and power lines within 30 px on screen. Lines only count once
+  // they're drawn (MARKINGS_MIN_ZOOM), or a zoomed-out tap would catch them km away.
+  const lineToleranceM = mapTransform.k >= 256 * 2 ** MARKINGS_MIN_ZOOM
+    ? 30 * (2 * Math.PI * 6378137 * Math.cos((mapTransform.lat * Math.PI) / 180)) / mapTransform.k
+    : 0;
   const landingHits = useMemo(() => {
     if (!showMarkings || tappedLat == null || tappedLon == null) return [];
-    return landingZonesAt(tappedLat, tappedLon, landingData);
-  }, [showMarkings, tappedLat, tappedLon, landingData]);
+    return markingsAt(tappedLat, tappedLon, landingData, lineToleranceM);
+  }, [showMarkings, tappedLat, tappedLon, landingData, lineToleranceM]);
   // Terrain elevation at the tapped point, from whichever readout is active — used
   // by the Radar panel (which shows no wind/thermal reading of its own).
   const tappedGround = viewMode === 'thermal' ? thermalInfo?.groundAmsl : sitesWindInfo?.groundAmsl;
@@ -1440,7 +1445,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
           // clamped to two lines; tap it to read the rest.
           const landingList = landingHits.length ? landingHits.map((h, i) => (
             <div key={i} className="text-[10px] leading-tight" data-landing-zone={h.kind}>
-              <span className="font-semibold" style={{ color: LANDING_KINDS[h.kind].color }}>{LANDING_KINDS[h.kind].label}</span>
+              <span className="font-semibold" style={{ color: MARKING_KINDS[h.kind].color }}>{MARKING_KINDS[h.kind].label}</span>
               {h.name && <span className="text-white/75">: {h.name}</span>}
               {h.description && (
                 <button
