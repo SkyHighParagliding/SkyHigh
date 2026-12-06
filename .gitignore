@@ -37,6 +37,7 @@ graphify-out/
 # shared/landMask.generated.ts and scripts/bake-land-mask.mjs, whose header has
 # the download command for anyone needing to regenerate.
 data/ga-coast/
+data/vicmap-powerline/
 .ga-coast/
 # Visual review render, regenerate with: node scripts/bake-land-mask.mjs --png
 land-mask.png

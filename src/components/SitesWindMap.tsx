@@ -37,6 +37,7 @@ import { haversineDistance } from '@/lib/utils';
 import { airspaceAt, airspaceLabel, airspacesAt } from '@/lib/airspaceConflict';
 import { isSiteguideMarking } from '@/lib/xcMapUtils';
 import { markingsAt, MARKING_KINDS } from '@/lib/siteguideMarkings';
+import { POWERLINES_MIN_ZOOM, POWERLINE_COLOR, VICMAP_POWERLINES_ATTRIBUTION, formatVoltage, onPowerlineTilesLoaded, powerlinesNear } from './windmap/powerlinesLayer';
 import { NO_ZONES, MARKINGS_MIN_ZOOM, type ZonesToDraw } from './windmap/zonesLayer';
 import { AirspaceRange } from './AirspaceRange';
 
@@ -331,6 +332,15 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
       .catch(() => { landingFetchedRef.current = false; });
   }, [showMarkings]);
   const [lzDescOpen, setLzDescOpen] = useState(false);
+  // Layers → Known power lines: Vicmap HV/LV lines, whole state, fetched by tile.
+  const [showPowerlines, setShowPowerlines] = useState<boolean>(() => {
+    try { return localStorage.getItem('skyhigh.map.powerlines') !== 'false'; } catch { return true; }
+  });
+  useEffect(() => { try { localStorage.setItem('skyhigh.map.powerlines', String(showPowerlines)); } catch { /* private */ } }, [showPowerlines]);
+  // Bumped when a power-line tile arrives, so the card can label a line the pin
+  // was already on before its tile had loaded.
+  const [powerlineTiles, setPowerlineTiles] = useState(0);
+  useEffect(() => onPowerlineTilesLoaded(() => setPowerlineTiles(v => v + 1)), []);
   // What the canvases draw this frame (a ref, so switching never remounts the map).
   const zonesRef = useRef<ZonesToDraw>(NO_ZONES);
   useEffect(() => {
@@ -338,8 +348,9 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
       airspace: showAllAirspace && zones ? zones.features : null,
       markings: showMarkings ? markings : null,
       highlight: shownAirspace,
+      powerlines: showPowerlines,
     };
-  }, [showAllAirspace, showMarkings, zones, markings, shownAirspace]);
+  }, [showAllAirspace, showMarkings, zones, markings, shownAirspace, showPowerlines]);
   const airspaceConflicts = useMemo(() => {
     const t = thermalInfo;
     if (viewMode !== 'thermal' || !t || t.lat == null || t.lon == null || typeof t.groundAmsl !== 'number' || !zones) {
@@ -504,6 +515,13 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     if (!showMarkings || tappedLat == null || tappedLon == null) return [];
     return markingsAt(tappedLat, tappedLon, landingData, lineToleranceM);
   }, [showMarkings, tappedLat, tappedLon, landingData, lineToleranceM]);
+  // Vicmap power lines within 30 px of the pin (only once they're drawn).
+  const powerlineHits = useMemo(() => {
+    if (!showPowerlines || tappedLat == null || tappedLon == null || mapTransform.k < 256 * 2 ** POWERLINES_MIN_ZOOM) return [];
+    const tolM = 30 * (2 * Math.PI * 6378137 * Math.cos((mapTransform.lat * Math.PI) / 180)) / mapTransform.k;
+    return powerlinesNear(tappedLat, tappedLon, tolM);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showPowerlines, tappedLat, tappedLon, mapTransform.k, mapTransform.lat, powerlineTiles]);
   // Terrain elevation at the tapped point, from whichever readout is active — used
   // by the Radar panel (which shows no wind/thermal reading of its own).
   const tappedGround = viewMode === 'thermal' ? thermalInfo?.groundAmsl : sitesWindInfo?.groundAmsl;
@@ -786,7 +804,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   }, [layersMenuOpen]);
   const stationsFirstLoad = stationsOn && stationsQuery.isLoading;
   const stationsError = stationsOn && stationsQuery.isError;
-  const layersOnCount = [stationsOn, showAllAirspace, showMarkings].filter(Boolean).length;
+  const layersOnCount = [stationsOn, showAllAirspace, showMarkings, showPowerlines].filter(Boolean).length;
   const layerRow = (on: boolean, toggle: () => void, label: ReactNode, note: ReactNode, attr: string) => (
     <button
       type="button"
@@ -811,7 +829,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
           type="button"
           onClick={() => setLayersMenuOpen(v => !v)}
           aria-expanded={layersMenuOpen}
-          title="Base map, stations, airspace and landing zones"
+          title="Base map, stations, airspace, landing zones and power lines"
           aria-label="Layers"
           className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold tracking-wide transition-colors ${layersOnCount ? 'bg-white/15 text-emerald-400' : 'text-white/55 hover:text-white/85'}`}
           data-layers-menu
@@ -851,6 +869,8 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
             'Controlled, restricted and danger areas', 'airspace')}
           {layerRow(showMarkings, () => setShowMarkings(v => !v), 'Landing zones',
             <>Siteguide LZs, no-landing, no-fly, powerlines · zoom in to see{showMarkings && mapTransform.k < 256 * 2 ** MARKINGS_MIN_ZOOM ? <span className="text-amber-300"> (zoom in more)</span> : null}</>, 'landing-zones')}
+          {layerRow(showPowerlines, () => setShowPowerlines(v => !v), 'Known power lines',
+            <>Vicmap HV and LV lines, not verified · zoom in to see{showPowerlines && mapTransform.k < 256 * 2 ** POWERLINES_MIN_ZOOM ? <span className="text-amber-300"> (zoom in more)</span> : null}</>, 'powerlines')}
         </div>
       )}
     </div>
@@ -1459,6 +1479,14 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               )}
             </div>
           )) : null;
+          // Vicmap power line near the pin: one line, voltages highest first.
+          const powerlineLine = powerlineHits.length ? (
+            <div className="text-[10px] leading-tight" data-vicmap-powerline>
+              <span className="font-semibold" style={{ color: POWERLINE_COLOR }}>Power line</span>
+              <span className="text-white/75">: {powerlineHits.map(formatVoltage).join(', ')}</span>
+              <span className="block text-white/45">Vicmap data, not verified: may be incomplete or out of date</span>
+            </div>
+          ) : null;
           const thermalDetailsShown =!mapOnly && !radarEnabled && viewMode === 'thermal' && !!thermalInfo;
 
           const details = (
@@ -1507,6 +1535,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                 </div>
               ) : null}
               {landingList}
+              {powerlineLine}
               {!thermalDetailsShown && airspaceList}
               {!mapOnly && typeof tappedGround === 'number' && (
                 <div className="text-[10px] text-white/75">Ground <Altitude metres={tappedGround} step={10} className="text-sky-500 hover:text-sky-400" /> AMSL</div>
@@ -1535,13 +1564,13 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   )}
                 </div>
               )}
-              {(!mapOnly || radarEnabled || baseMap !== 'map') && (
+              {(!mapOnly || radarEnabled || baseMap !== 'map' || showPowerlines) && (
                 <div className="pt-1.5 mt-1 border-t border-white/10 space-y-1.5">
                   {!mapOnly && scaleBlock}
                   {!mapOnly && radarEnabled && opacitySlider}
-                  {(radarEnabled || baseMap !== 'map') && (
+                  {(radarEnabled || baseMap !== 'map' || showPowerlines) && (
                     <div className="text-[9px] text-white/40">
-                      {[radarEnabled && '© RainViewer', baseMap === 'satellite' && ESRI_WORLD_IMAGERY_ATTRIBUTION.replace('&copy;', '©'), baseMap === 'topo' && OPENTOPOMAP_ATTRIBUTION].filter(Boolean).join(' · ')}
+                      {[radarEnabled && '© RainViewer', baseMap === 'satellite' && ESRI_WORLD_IMAGERY_ATTRIBUTION.replace('&copy;', '©'), baseMap === 'topo' && OPENTOPOMAP_ATTRIBUTION, showPowerlines && VICMAP_POWERLINES_ATTRIBUTION].filter(Boolean).join(' · ')}
                     </div>
                   )}
                 </div>

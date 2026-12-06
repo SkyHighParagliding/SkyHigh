@@ -1,5 +1,6 @@
 import type { MapLayer, MapRenderContext } from './MapCanvas';
 import { getAirspaceFeatureColor } from '@/lib/xcMapUtils';
+import { drawPowerlines } from './powerlinesLayer';
 
 /**
  * Airspace + siteguide ground markings (LZs, no-landing, no-fly, powerlines,
@@ -15,9 +16,11 @@ export interface ZonesToDraw {
   markings: GeoJSON.Feature[] | null;
   /** One sector to emphasise (the thermal card's airspace-conflict tap), or null. */
   highlight: GeoJSON.Feature | null;
+  /** Vicmap known power lines (the Layers → Known power lines switch). */
+  powerlines: boolean;
 }
 
-export const NO_ZONES: ZonesToDraw = { airspace: null, markings: null, highlight: null };
+export const NO_ZONES: ZonesToDraw = { airspace: null, markings: null, highlight: null, powerlines: false };
 
 /** LZ markings are paddock-sized: below this zoom they're specks, so skip them. */
 export const MARKINGS_MIN_ZOOM = 11;
@@ -103,6 +106,9 @@ export function createZonesLayer(zonesRef: React.MutableRefObject<ZonesToDraw> |
       const z = zonesRef?.current;
       if (!z) return;
       if (z.airspace?.length) drawVisible(c, z.airspace, 0.08, 1.2, false);
+      // Under the siteguide markings, so a siteguide power line (with its
+      // description) reads on top of the Vicmap one it usually traces.
+      if (z.powerlines) drawPowerlines(c);
       if (z.markings?.length && Math.log2(c.transform.k / 256) >= MARKINGS_MIN_ZOOM) {
         drawVisible(c, z.markings, 0.15, 1.6, true);
       }
