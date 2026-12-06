@@ -344,12 +344,6 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     () => (chartPoint && zones) ? airspacesAt(chartPoint.lat, chartPoint.lon, zones, AIRSPACE_WARN_SKIP) : [],
     [chartPoint, zones],
   );
-  // "Airspace ON" list: every sector stacked under the pin (floor-first), thermal
-  // mode only. Updates as you pan (the pin is screen-fixed).
-  const airspaceStack = useMemo(() => {
-    if (!showAllAirspace || viewMode !== 'thermal' || !thermalInfo || thermalInfo.lat == null || thermalInfo.lon == null || !zones) return [];
-    return airspacesAt(thermalInfo.lat, thermalInfo.lon, zones, AIRSPACE_WARN_SKIP);
-  }, [showAllAirspace, viewMode, thermalInfo?.lat, thermalInfo?.lon, zones]);
   // Turning airspace OFF also clears any drawn conflict sector (you may have
   // panned off it, so the tap-the-bracket toggle is no longer reachable).
   const toggleAllAirspace = useCallback(() => {
@@ -479,6 +473,12 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   // recent reading and show it beside the forecast. Off-now or too far → cleared.
   const tappedLat = viewMode === 'thermal' ? thermalInfo?.lat : sitesWindInfo?.lat;
   const tappedLon = viewMode === 'thermal' ? thermalInfo?.lon : sitesWindInfo?.lon;
+  // "Airspace ON" list: every sector stacked under the pin (floor-first), on every
+  // layer (Wind, Thermal, Radar, Map). Updates as you pan (the pin is screen-fixed).
+  const airspaceStack = useMemo(() => {
+    if (!showAllAirspace || tappedLat == null || tappedLon == null || !zones) return [];
+    return airspacesAt(tappedLat, tappedLon, zones, AIRSPACE_WARN_SKIP);
+  }, [showAllAirspace, tappedLat, tappedLon, zones]);
   // Terrain elevation at the tapped point, from whichever readout is active — used
   // by the Radar panel (which shows no wind/thermal reading of its own).
   const tappedGround = viewMode === 'thermal' ? thermalInfo?.groundAmsl : sitesWindInfo?.groundAmsl;
@@ -1403,6 +1403,21 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
             </>
           );
 
+          // Airspace stack under the pin (Layers → Airspace on). Thermal shows it
+          // inside its details, between Cu Base and the wind line; the other
+          // layers show it after their details.
+          const airspaceList = showAllAirspace && zones ? (
+            airspaceStack.length === 0
+              ? <div className="text-[10px] text-white/75">No airspace overhead</div>
+              : airspaceStack.map((sec, i) => (
+                  <div key={i} className="text-[10px] leading-tight">
+                    <span className="font-semibold text-white/75">{airspaceLabel(sec)}</span>
+                    <span className="text-white/75"> <AirspaceRange sector={sec} /></span>
+                  </div>
+                ))
+          ) : null;
+          const thermalDetailsShown = !mapOnly && !radarEnabled && viewMode === 'thermal' && !!thermalInfo;
+
           const details = (
             <div className="space-y-0.5">
               {mapOnly ? null : radarEnabled ? radarTimeline : viewMode === 'thermal' && thermalInfo ? (
@@ -1431,16 +1446,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                       )}
                     </div>
                   )}
-                  {showAllAirspace && (
-                    airspaceStack.length === 0
-                      ? <div className="text-[10px] text-white/75">No airspace overhead</div>
-                      : airspaceStack.map((sec, i) => (
-                          <div key={i} className="text-[10px] leading-tight">
-                            <span className="font-semibold text-white/75">{airspaceLabel(sec)}</span>
-                            <span className="text-white/75"> <AirspaceRange sector={sec} /></span>
-                          </div>
-                        ))
-                  )}
+                  {airspaceList}
                   {typeof thermalInfo.precip === 'number' && thermalInfo.precip >= 0.1 && (
                     <div className="text-[10px] text-white/75">{precipDescription(thermalInfo.precip, thermalInfo.weatherCode)}</div>
                   )}
@@ -1457,6 +1463,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   {liveWind.gustKt != null && <> · gust <span className="font-semibold">{fmtSpeed(liveWind.gustKt, speedUnit, 0)}</span></>}
                 </div>
               ) : null}
+              {!thermalDetailsShown && airspaceList}
               {!mapOnly && typeof tappedGround === 'number' && (
                 <div className="text-[10px] text-white/75">Ground <Altitude metres={tappedGround} step={10} className="text-sky-500 hover:text-sky-400" /> AMSL</div>
               )}
