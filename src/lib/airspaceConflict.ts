@@ -46,7 +46,7 @@ function polygonContains(rings: number[][][], lng: number, lat: number): boolean
   return true;
 }
 
-function featureContains(f: GeoJSON.Feature, lng: number, lat: number): boolean {
+export function featureContains(f: GeoJSON.Feature, lng: number, lat: number): boolean {
   const g = f.geometry;
   if (!g) return false;
   if (g.type === 'Polygon') return polygonContains(g.coordinates as number[][][], lng, lat);

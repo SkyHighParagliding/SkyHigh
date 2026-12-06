@@ -36,6 +36,7 @@ import { precipDescription } from '@/lib/precip';
 import { haversineDistance } from '@/lib/utils';
 import { airspaceAt, airspaceLabel, airspacesAt } from '@/lib/airspaceConflict';
 import { isSiteguideMarking } from '@/lib/xcMapUtils';
+import { landingZonesAt, LANDING_KINDS } from '@/lib/landingZones';
 import { NO_ZONES, MARKINGS_MIN_ZOOM, type ZonesToDraw } from './windmap/zonesLayer';
 import { AirspaceRange } from './AirspaceRange';
 
@@ -316,6 +317,20 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   });
   useEffect(() => { try { localStorage.setItem('skyhigh.map.airspace', String(showAllAirspace)); } catch { /* private */ } }, [showAllAirspace]);
   useEffect(() => { try { localStorage.setItem('skyhigh.map.landingZones', String(showMarkings)); } catch { /* private */ } }, [showMarkings]);
+  // Siteguide's XCTrack zones (class + name + description), for the card's
+  // "Landing zone / No landing / Emergency landing only" line. Fetched once,
+  // the first time Landing zones is on.
+  const [landingData, setLandingData] = useState<GeoJSON.FeatureCollection | null>(null);
+  const landingFetchedRef = useRef(false);
+  useEffect(() => {
+    if (!showMarkings || landingFetchedRef.current) return;
+    landingFetchedRef.current = true;
+    fetch('/api/sites/xc/zones')
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then((d: GeoJSON.FeatureCollection) => setLandingData(d))
+      .catch(() => { landingFetchedRef.current = false; });
+  }, [showMarkings]);
+  const [lzDescOpen, setLzDescOpen] = useState(false);
   // What the canvases draw this frame (a ref, so switching never remounts the map).
   const zonesRef = useRef<ZonesToDraw>(NO_ZONES);
   useEffect(() => {
@@ -479,6 +494,11 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     if (!showAllAirspace || tappedLat == null || tappedLon == null || !zones) return [];
     return airspacesAt(tappedLat, tappedLon, zones, AIRSPACE_WARN_SKIP);
   }, [showAllAirspace, tappedLat, tappedLon, zones]);
+  // Siteguide landing markings under the pin (Layers → Landing zones on).
+  const landingHits = useMemo(() => {
+    if (!showMarkings || tappedLat == null || tappedLon == null) return [];
+    return landingZonesAt(tappedLat, tappedLon, landingData);
+  }, [showMarkings, tappedLat, tappedLon, landingData]);
   // Terrain elevation at the tapped point, from whichever readout is active — used
   // by the Radar panel (which shows no wind/thermal reading of its own).
   const tappedGround = viewMode === 'thermal' ? thermalInfo?.groundAmsl : sitesWindInfo?.groundAmsl;
@@ -1416,7 +1436,25 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   </div>
                 ))
           ) : null;
-          const thermalDetailsShown = !mapOnly && !radarEnabled && viewMode === 'thermal' && !!thermalInfo;
+          // Landing marking under the pin, coloured like the map. Description
+          // clamped to two lines; tap it to read the rest.
+          const landingList = landingHits.length ? landingHits.map((h, i) => (
+            <div key={i} className="text-[10px] leading-tight" data-landing-zone={h.kind}>
+              <span className="font-semibold" style={{ color: LANDING_KINDS[h.kind].color }}>{LANDING_KINDS[h.kind].label}</span>
+              {h.name && <span className="text-white/75">: {h.name}</span>}
+              {h.description && (
+                <button
+                  type="button"
+                  onClick={() => setLzDescOpen(v => !v)}
+                  className={`w-full text-left text-white/55 hover:text-white/75 mt-0.5 ${lzDescOpen ? 'block' : 'line-clamp-2'}`}
+                  title={lzDescOpen ? 'Show less' : 'Show all'}
+                >
+                  {h.description}
+                </button>
+              )}
+            </div>
+          )) : null;
+          const thermalDetailsShown =!mapOnly && !radarEnabled && viewMode === 'thermal' && !!thermalInfo;
 
           const details = (
             <div className="space-y-0.5">
@@ -1463,6 +1501,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   {liveWind.gustKt != null && <> · gust <span className="font-semibold">{fmtSpeed(liveWind.gustKt, speedUnit, 0)}</span></>}
                 </div>
               ) : null}
+              {landingList}
               {!thermalDetailsShown && airspaceList}
               {!mapOnly && typeof tappedGround === 'number' && (
                 <div className="text-[10px] text-white/75">Ground <Altitude metres={tappedGround} step={10} className="text-sky-500 hover:text-sky-400" /> AMSL</div>
