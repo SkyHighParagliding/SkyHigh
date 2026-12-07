@@ -1,0 +1,119 @@
+---
+title: Flight planner (max distance + planned route) — plan, not built
+status: proposal
+created: 2026-12-07
+tags: [future, weather-map, xc, planner]
+---
+
+# Flight planner — plan (not built)
+
+Discussed with Jon 2026-12-07. Nothing implemented yet. Two versions:
+
+1. **Max possible distance** from a launch point: how far a flight could go.
+2. **Planned route**: the pilot sets turnpoints; the planner says whether and when
+   each is reachable and where a landing is likely.
+
+Both run the same step-by-step flight simulation and draw a **sawtooth profile**:
+launch → climb in a thermal (drifting with the wind) → glide to the next thermal →
+climb … until a landing is forced.
+
+## Decisions (Jon, 2026-12-07)
+
+| # | Decision |
+|---|---|
+| A | **Paragliders and hang gliders.** Separate default polars and climb behaviour. |
+| B | **Pilot level is a toggle pill: PG2-3 \| PG4-5** (both offered; defaults differ, see below). |
+| C | **Airspace = hard ceiling, fixed 200 ft buffer** below the floor (60 m when the site shows metres). |
+| D | **Starts from a tapped point** on the weather map (not only sites): a PG5 can launch anywhere with permission. Launch height = ground at the point; launch time = the map's current time. |
+
+## Data we already have
+
+- Thermal grid (hourly, 9 km): thermal strength (W*), boundary-layer top, cu base,
+  CAPE, lifted index, rain → climb rate, ceiling, thermal start/end of day,
+  overdevelopment cut-off.
+- Wind: 10 m grid everywhere; 100 m and 1,000–10,000 ft at a point
+  (`GET /api/weather/wind-aloft/point`, built 2026-12-07). The planner needs it
+  **along the path**: Open-Meteo takes many coordinates per call, so fetch a
+  corridor of points (or add pressure-level wind to the daily grid).
+- Terrain: terrarium tiles sampled in the browser (`terrainTiles.ts`).
+- Airspace: sector floors/ceilings (`airspaceConflict.ts`).
+- Siteguide markings: no-fly, no-landing, landing zones, power lines; Vicmap power lines.
+- Flight History IGC files (`/xc/flights`): to calibrate the model against real flights.
+
+## Still needed
+
+1. **Glider polar** (sink at speed), 3 points to start. Placeholder defaults:
+   - PG (EN-B): min sink ~1.0 m/s @ 30 km/h; trim 37 km/h @ 1.1 m/s (L/D ~9);
+     full bar 50 km/h @ 2.0 m/s.
+   - HG (intermediate kingpost/topless): min sink ~0.9 m/s @ 35 km/h; best L/D ~12 @
+     ~45 km/h; 70 km/h @ ~2.5 m/s. *(placeholders, to be checked)*
+2. **Thermal day window**: usable from W* ≳ 1 m/s; from the hourly grid.
+3. **Conditions at the pilot's position and arrival time**, not just at launch.
+4. **Where landing is possible**: terrain gives height, not landability. Start with
+   "anywhere except water, no-fly, (later) towns/forest"; a land-cover dataset later.
+5. **Rules to confirm (SAFA / CASA)**: cloud clearance (Class G: clear of cloud and in
+   sight of ground below 3,000 ft AMSL / 1,000 ft AGL; 1,000 ft vertical and 1,500 m
+   horizontal above that?); maximum altitude without oxygen (10,000 ft?); whether a
+   PG2 rating allows XC at all.
+
+## Pilot level toggle (PG2-3 | PG4-5) — suggested defaults
+
+| Setting | PG2-3 | PG4-5 |
+|---|---|---|
+| Climb achieved (share of forecast W*) | 55% | 70% |
+| Leave a thermal when climb drops below | 0.5 m/s | MacCready value |
+| MacCready (speed to fly) | 0.5 m/s (cautious) | expected climb |
+| Speed bar use | up to half bar | full polar |
+| Decide to land below | 400 m AGL with no thermal in reach | 250 m AGL |
+| Terrain clearance on glides | 200 m | 120 m |
+| Max wind at launch / drift tolerated | lower | higher |
+
+HG gets the same two levels (HG2-3 \| HG4-5) with the HG polar. *(Assumed: confirm.)*
+
+## Assumptions (all adjustable later)
+
+- **Ceiling** = lowest of: boundary-layer top; cu base − cloud clearance; airspace
+  floor − 200 ft; oxygen limit.
+- **Climb** = W* × level share − glider sink while circling (~1.1 m/s PG).
+- **Thermal spacing** ≈ 2 × boundary-layer depth (deterministic first; good / likely /
+  bad variants later).
+- **Drift while climbing** uses the wind at the current height. On a windy day this
+  is a large part of the distance.
+- **Glides**: speed-to-fly from the polar + MacCready, adjusted for headwind or
+  tailwind; crab angle for crosswind.
+- **Flight ends** when: below the level's land-decision height with no thermal in
+  reach; a ridge can't be cleared with the terrain margin; or the thermal window closes.
+
+## Calculation
+
+- **Max distance**: run the simulation for a fan of headings (e.g. every 10°) around
+  downwind, because airspace or terrain often makes a slight angle go further. Show the
+  fan / "possible reach" area on the map with the best line highlighted. A smarter
+  route search that steers round airspace comes later.
+- **Planned route**: simulate leg by leg through the turnpoints. Gives arrival time
+  and height at each turnpoint, flags each leg as possible or not, shows the likely
+  landing, and can export an XCTrack task.
+- **Outputs**: distance, time, average speed; the line on the map; the profile chart
+  (sawtooth over terrain, with airspace floors and ceilings drawn); a confidence rating.
+
+## Risks
+
+- A 9 km forecast can't see sea breezes, valley winds, convergence or ridge lift,
+  which often decide real flights.
+- Must be labelled clearly as **planning only**, never a promise.
+- Without calibration against real IGC flights the numbers look precise but may be wrong.
+
+## Suggested phases
+
+1. Max distance downwind only, sawtooth profile, default PG polar, PG2-3 | PG4-5 pill,
+   airspace ceiling with 200 ft buffer, from a tapped point.
+2. Heading fan + possible-reach area; terrain clearance; HG polar.
+3. Planned route with turnpoints + XCTrack export.
+4. Per-glider settings (own polar or pick a model), good/bad-case versions,
+   calibration against Flight History.
+
+## Open questions
+
+- Cloud clearance and oxygen limit (SAFA ops manual).
+- Is XC permitted for PG2 pilots, or should the PG2-3 setting warn?
+- HG levels: same two-level toggle (HG2-3 | HG4-5)?
