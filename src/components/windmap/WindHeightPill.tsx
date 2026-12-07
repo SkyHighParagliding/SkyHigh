@@ -177,11 +177,11 @@ export default function WindHeightPill({ side, choice, steps, onPickSide, onChoo
       </button>
       {picker && createPortal(
         <div
-          className="fixed z-[1000] pointer-events-none -translate-x-full -translate-y-1/2 pr-12"
+          className="fixed z-[10100] pointer-events-none -translate-x-full -translate-y-1/2 pr-12"
           style={{ left: picker.x, top: picker.y }}
           data-wind-height-picker
         >
-          <div className="rounded-lg bg-black/85 border border-white/20 px-3 py-1.5 text-right shadow-lg">
+          <div className="rounded-lg bg-neutral-900 border border-white/20 px-3 py-1.5 text-right shadow-lg">
             <div className="text-[11px] text-white/40 leading-tight">{picker.idx > 0 ? aloftLabel(steps[picker.idx - 1]) : ' '}</div>
             <div className="text-lg font-semibold text-sky-400 leading-tight">{aloftLabel(steps[picker.idx])}</div>
             <div className="text-[10px] text-white/55 leading-tight">{steps[picker.idx] === 0 ? 'above ground' : 'AMSL'}</div>
