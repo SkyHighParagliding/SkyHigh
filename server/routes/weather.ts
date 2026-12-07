@@ -25,6 +25,7 @@ import { fetchFineGrid, getCachedFineGrid, clearFineGridCaches, FINE_GRID_CACHE_
 import { fetchThermalGrid, getCachedThermalGrid, THERMAL_GRID_CACHE_KEY } from "../grid/thermalGrid.js";
 import { buildSiteMeteogram } from "../grid/siteMeteogram.js";
 import { fetchPointSounding } from "../grid/pointSounding.js";
+import { fetchPointWind100 } from "../grid/pointWind100.js";
 import { getGridFetchStatus, cancelGridFetch } from "../grid/pipeline.js";
 import { extractFullWindGrid, extractThermalGrid, extractWindParticles } from "../grid/extract.js";
 import { runThermalGridFetch } from "../utils/scheduledJobs.js";
@@ -1021,6 +1022,20 @@ router.get("/sounding/point", asyncHandler(async (req, res) => {
   if (!sounding) return res.status(503).json({ error: "Sounding data temporarily unavailable" });
   res.setHeader("Cache-Control", "no-cache");
   res.json(sounding);
+}));
+
+// 100 m forecast wind for one tapped point (the map card's 10 m | 100 m switch).
+// The map itself stays 10 m. One Open-Meteo ecmwf_ifs call, cached. Public.
+router.get("/wind100/point", asyncHandler(async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    return res.status(400).json({ error: "Valid lat and lon query params are required" });
+  }
+  const wind = await fetchPointWind100(lat, lon);
+  if (!wind) return res.status(503).json({ error: "100 m wind temporarily unavailable" });
+  res.setHeader("Cache-Control", "public, max-age=900");
+  res.json(wind);
 }));
 
 router.post("/scrape-now", asyncHandler(async (req, res) => {
