@@ -163,6 +163,36 @@ turnpoints" + Done / ✕ Exit while in the mode (taps don't open the card meanwh
   download and GPX/KML. Later: save per member, share link, compare with the flown IGC
   in Flight History.
 
+## Display (Jon, 2026-12-07)
+
+**On the map** (one new canvas layer, drawn like airspace / power lines):
+
+| Element | Look |
+|---|---|
+| Launch | Green dot, white outline (distinct from green LZ polygons), launch time label |
+| Landing | Red dot, white outline, time + distance label; chequered goal flag if the route completes |
+| Planned track | Dashed white line through turnpoints; cylinders as thin numbered circles (TP1, TP2 …) |
+| Probable path | Solid line **coloured by height above ground** (Jon: yes): green high → amber low → red near the land-decision height |
+| Thermals | Small ring at each assumed thermal with the climb rate ("1.8"); a short line from entry to exit shows the drift |
+| Time ticks | Hourly ticks on the path ("12:00", "13:00") |
+| 25 nm limit | Dashed amber circle round the launch (PG2-3 warning; PG4-5 approval note) |
+| Airspace | Only sectors that cap the path, outlined, with where they force you lower marked |
+| Max Dist | Faint fan of heading lines ending in dots, shaded possible-reach area, best line bold |
+
+Zoomed out, thermal rings become plain dots and labels hide.
+
+**Panel** (in place of the point card): Max Dist | Planned and PG2-3 | PG4-5 pills; summary
+(distance, time, average speed, landing time); warnings; **profile chart**: sawtooth height vs
+distance, terrain filled underneath, airspace floors as red bands, ceiling (cu base / BL top)
+dashed, turnpoints as vertical lines, launch/landing dots matching the map. Planned mode
+also lists each turnpoint with ETA, arrival height and ✓ / ~ / ✗.
+
+**Map ↔ profile link (Jon: yes).** Dragging along the profile moves a marker on the map and
+the reverse, showing height, time and wind at that spot; **the map's forecast time follows
+it**, so the wind and thermal layers show conditions as they'd be when the pilot gets there.
+
+Later: good / likely / bad band; XCTrack QR button in the panel.
+
 ## Open questions
 
 - Cloud clearance and oxygen limit (SAFA ops manual).
