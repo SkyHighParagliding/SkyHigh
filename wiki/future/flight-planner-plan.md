@@ -112,8 +112,45 @@ HG gets the same two levels (HG2-3 \| HG4-5) with the HG polar. *(Assumed: confi
 4. Per-glider settings (own polar or pick a model), good/bad-case versions,
    calibration against Flight History.
 
+## PG2 limit (Jon, 2026-12-07)
+
+PG2 pilots are limited to a distance from launch. With PG2-3 selected, draw that
+radius round the launch and **warn** when the max-distance line or any planned
+turnpoint/leg goes outside it. *(Distance: TBC from Jon / SAFA.)*
+
+## Planned route (Jon, 2026-12-07)
+
+**Flow.** The tapped-point card gets a **Plan** button → choose **Max Dist | Planned**.
+In Planned mode the tapped point is the launch; each further tap adds a turnpoint and
+a line joins them on the map: a near-straight line of points, an out-and-return, a
+closed loop or a triangle. **If the last tap is within ~30 px (on screen) of the
+launch, it is the launch** and the route closes. Banner "Planning: tap to add
+turnpoints" + Done / ✕ Exit while in the mode (taps don't open the card meanwhile).
+
+**Also to handle (suggested 2026-12-07):**
+- Editing: undo last, drag a point, tap a point to delete, tap a leg to insert, reverse
+  direction, clear. Snap to sites / landing zones / towns so turnpoints get names.
+- Live leg distance + bearing while placing; running total.
+- **Direction matters**: simulate both ways round a loop/triangle and say which is
+  faster (into-wind legs early, while the climbs are high).
+- Per-leg wind component at the time each leg is flown; treat legs into a wind above
+  ~70% of trim speed as impractical.
+- Thermal window: does the whole route fit? Suggest the latest start time.
+- Turnpoint cylinders (XCTrack style, default 400 m); goal cylinder or line.
+- Per-leg flags: airspace floor under the ceiling (200 ft buffer), no-fly zones, water
+  crossings, long unlandable stretches, outside the PG2 radius.
+- Outputs per turnpoint: ETA, arrival height, reachable / marginal / no. Whole route:
+  sawtooth profile across legs with turnpoints marked; distance, time, average speed;
+  if it can't be completed, the likely landing and how far round.
+- Triangles: FAI check (every leg ≥ 28% of total); XContest-style score (flat / FAI
+  triangle / out-and-return).
+- Take it flying: **XCTrack task as a QR code** to scan off the screen, plus `.xctsk`
+  download and GPX/KML. Later: save per member, share link, compare with the flown IGC
+  in Flight History.
+
 ## Open questions
 
 - Cloud clearance and oxygen limit (SAFA ops manual).
-- Is XC permitted for PG2 pilots, or should the PG2-3 setting warn?
+- PG2 distance limit: how far, measured from launch?
 - HG levels: same two-level toggle (HG2-3 | HG4-5)?
+- First version: export only, or save/share too?
