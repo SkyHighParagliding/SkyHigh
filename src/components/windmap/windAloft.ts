@@ -1,7 +1,7 @@
 /**
  * Wind above the surface at a tapped point, from GET /api/weather/wind-aloft/point
  * (server/grid/pointWindAloft.ts). 100 m AGL comes straight from ECMWF IFS 9 km;
- * a height in feet AMSL is interpolated (u/v, linear in height) between the
+ * a height AMSL is interpolated (u/v, linear in height) between the
  * 100 m AGL value and the 1000/925/850/700 hPa levels, each at its own
  * forecast height for that hour. Levels at or below the ground are dropped.
  */
@@ -14,8 +14,15 @@ export interface WindAloft {
   levels: { p: number; speed: Series; dir: Series; z: Series }[];
 }
 
-/** Feet AMSL offered on the pill after 100 m AGL. */
-export const ALOFT_FT = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000];
+/**
+ * Heights (m AMSL) offered on the pill after 100 m AGL, in the site's altitude
+ * units: 1,000 ft steps to 10,000 ft, or 250 m steps to 3,000 m.
+ */
+export function aloftHeights(units: 'metric' | 'imperial'): number[] {
+  return units === 'metric'
+    ? Array.from({ length: 12 }, (_, i) => (i + 1) * 250)
+    : Array.from({ length: 10 }, (_, i) => (i + 1) * 1000 * 0.3048);
+}
 
 type UV = [number, number];
 const toUV = (s: number, dir: number): UV => {
@@ -26,7 +33,7 @@ const fromUV = ([u, v]: UV) => ({ speedKt: Math.hypot(u, v), direction: (Math.at
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
 
 /**
- * Wind at `choice` (0 = 100 m AGL, else ft AMSL) at time `t` (epoch s).
+ * Wind at `choice` (0 = 100 m AGL, else metres AMSL) at time `t` (epoch s).
  * `ground` = terrain m AMSL at the point (null if unknown).
  */
 export function windAloftAt(d: WindAloft | null, t: number, choice: number, ground: number | null) {
@@ -59,7 +66,7 @@ export function windAloftAt(d: WindAloft | null, t: number, choice: number, grou
   prof.sort((a, b) => a[0] - b[0]);
   if (!prof.length) return null;
 
-  const zt = choice * 0.3048;
+  const zt = choice;
   if (zt <= prof[0][0]) return zt >= prof[0][0] - 300 ? fromUV(prof[0][1]) : null;
   for (let k = 1; k < prof.length; k++) {
     if (zt <= prof[k][0]) {

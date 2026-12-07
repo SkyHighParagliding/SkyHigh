@@ -38,7 +38,8 @@ import { airspaceAt, airspaceLabel, airspacesAt } from '@/lib/airspaceConflict';
 import { isSiteguideMarking } from '@/lib/xcMapUtils';
 import { markingsAt, MARKING_KINDS } from '@/lib/siteguideMarkings';
 import WindHeightPill from './windmap/WindHeightPill';
-import { ALOFT_FT, windAloftAt, type WindAloft } from './windmap/windAloft';
+import { aloftHeights, windAloftAt, type WindAloft } from './windmap/windAloft';
+import { useUnits } from '@/hooks/useUnits';
 import { POWERLINES_MIN_ZOOM, POWERLINE_COLOR, VICMAP_POWERLINES_ATTRIBUTION, formatVoltage, onPowerlineTilesLoaded, powerlinesNear } from './windmap/powerlinesLayer';
 import { NO_ZONES, MARKINGS_MIN_ZOOM, type ZonesToDraw } from './windmap/zonesLayer';
 import { AirspaceRange } from './AirspaceRange';
@@ -635,7 +636,8 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   // and hold to change). Aloft is fetched for the tapped point only when picked.
   // Not remembered: every visit starts at 10 m / 100 m.
   const [windSide, setWindSide] = useState<'ground' | 'aloft'>('ground');
-  const [aloftChoice, setAloftChoice] = useState(0); // 0 = 100 m AGL, else ft AMSL
+  const [aloftChoice, setAloftChoice] = useState(0); // 0 = 100 m AGL, else m AMSL
+  const { units: altUnits } = useUnits(); // steps + labels follow the site's m / ft setting
   const [aloft, setAloft] = useState<{ key: string; data: WindAloft | null } | null>(null);
   const aloftKey = tappedLat != null && tappedLon != null ? `${tappedLat.toFixed(2)},${tappedLon.toFixed(2)}` : null;
   useEffect(() => {
@@ -651,9 +653,11 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   // Heights on offer: 100 m AGL, then each 1,000 ft AMSL at least 100 m above the ground.
   const aloftSteps = useMemo(() => {
     const g = typeof tappedGround === 'number' ? tappedGround : 0;
-    return [0, ...ALOFT_FT.filter(ft => ft * 0.3048 >= g + 100)];
-  }, [tappedGround]);
-  const aloftShown = aloftSteps.includes(aloftChoice) ? aloftChoice : 0; // a lower point may rule a height out
+    return [0, ...aloftHeights(altUnits).filter(m => m >= g + 100)];
+  }, [tappedGround, altUnits]);
+  // Nearest offered step: a unit switch or a higher point can rule the exact height out.
+  const aloftShown = aloftChoice === 0 || aloftSteps.length < 2 ? 0
+    : aloftSteps.slice(1).reduce((a, b) => (Math.abs(b - aloftChoice) < Math.abs(a - aloftChoice) ? b : a));
   // Wind at the chosen height and scrubber time. undefined = loading, null = no data.
   const aloftAt = useMemo((): { speedKt: number; direction: number } | null | undefined => {
     if (windSide !== 'aloft' || !aloftKey) return null;
@@ -1419,6 +1423,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               side={windSide}
               choice={aloftShown}
               steps={aloftSteps}
+              units={altUnits}
               onPickSide={setWindSide}
               onChoose={c => { setAloftChoice(c); setWindSide('aloft'); }}
             />

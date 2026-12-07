@@ -13,28 +13,36 @@ import { createPortal } from 'react-dom';
  * context menu) cancels the pointer stream at ~0.5 s, long before HOLD_MS.
  * Mouse uses pointer events.
  *
- * Steps are 0 = 100 m above ground, else feet AMSL (1,000 … 10,000).
+ * Steps are 0 = 100 m above ground, else metres AMSL. Labels follow the site's
+ * m / ft setting (tap any altitude on the card to switch), written like
+ * <Altitude>: 80m, 272ft.
  */
 
 const HOLD_MS = 2000;
 const STEP_PX = 28;
 const MOVE_CANCEL_PX = 12;
 
-export function aloftLabel(choice: number): string {
-  return choice === 0 ? '100 m' : `${choice.toLocaleString()}'`;
+type Units = 'metric' | 'imperial';
+/** A height in the site's units: 10 m / 100 ft rounding from 100 m / 400 ft up. */
+export function heightLabel(m: number, units: Units): string {
+  if (units === 'metric') return `${m < 100 ? Math.round(m) : Math.round(m / 10) * 10}m`;
+  const ft = m * 3.280839895;
+  return `${ft < 100 ? Math.round(ft) : ft < 400 ? Math.round(ft / 10) * 10 : Math.round(ft / 100) * 100}ft`;
 }
+const aloftLabel = (choice: number, units: Units) => heightLabel(choice === 0 ? 100 : choice, units);
 
 interface Props {
   side: 'ground' | 'aloft';
   choice: number;
   steps: number[];
+  units: Units;
   onPickSide: (side: 'ground' | 'aloft') => void;
   onChoose: (choice: number) => void;
 }
 
 interface Hold { x: number; y: number; startIdx: number; timer: ReturnType<typeof setTimeout> | null; active: boolean }
 
-export default function WindHeightPill({ side, choice, steps, onPickSide, onChoose }: Props) {
+export default function WindHeightPill({ side, choice, steps, units, onPickSide, onChoose }: Props) {
   const btnRef = useRef<HTMLButtonElement>(null);
   const hold = useRef<Hold | null>(null);
   const [pressing, setPressing] = useState(false);
@@ -140,7 +148,7 @@ export default function WindHeightPill({ side, choice, steps, onPickSide, onChoo
       data-wind-height={side === 'ground' ? '10' : String(choice)}
     >
       <button onClick={() => onPickSide('ground')} className={seg(side === 'ground')} title="Forecast wind 10 m above ground (as drawn on the map)">
-        10 m
+        {heightLabel(10, units)}
       </button>
       <button
         ref={btnRef}
@@ -168,7 +176,7 @@ export default function WindHeightPill({ side, choice, steps, onPickSide, onChoo
           onPickSide('aloft');
         }}
       >
-        {aloftLabel(choice)}
+        {aloftLabel(choice, units)}
         {/* Hold progress: fills over HOLD_MS. */}
         <span
           className="absolute left-0 bottom-0 h-[2px] bg-white/90"
@@ -182,10 +190,10 @@ export default function WindHeightPill({ side, choice, steps, onPickSide, onChoo
           data-wind-height-picker
         >
           <div className="rounded-lg bg-neutral-900 border border-white/20 px-3 py-1.5 text-right shadow-lg">
-            <div className="text-[11px] text-white/40 leading-tight">{picker.idx > 0 ? aloftLabel(steps[picker.idx - 1]) : ' '}</div>
-            <div className="text-lg font-semibold text-sky-400 leading-tight">{aloftLabel(steps[picker.idx])}</div>
+            <div className="text-[11px] text-white/40 leading-tight">{picker.idx > 0 ? aloftLabel(steps[picker.idx - 1], units) : ' '}</div>
+            <div className="text-lg font-semibold text-sky-400 leading-tight">{aloftLabel(steps[picker.idx], units)}</div>
             <div className="text-[10px] text-white/55 leading-tight">{steps[picker.idx] === 0 ? 'above ground' : 'AMSL'}</div>
-            <div className="text-[11px] text-white/40 leading-tight">{picker.idx < steps.length - 1 ? aloftLabel(steps[picker.idx + 1]) : ' '}</div>
+            <div className="text-[11px] text-white/40 leading-tight">{picker.idx < steps.length - 1 ? aloftLabel(steps[picker.idx + 1], units) : ' '}</div>
           </div>
         </div>,
         document.body,

@@ -112,7 +112,10 @@ Wind, Thermal, Radar and Map use the **same card, same order**; only the content
   left **10 m** = the grid, what the map draws, default every visit. Right = "aloft", starts
   at **100 m** above ground. **Press and hold the right side 2 s**: the height pops up left of
   the finger; slide down = higher, up = lower (28 px a step), let go to set it. Steps: 100 m
-  AGL, then 1,000–10,000 ft AMSL (only heights ≥ 100 m above the tapped ground). A short tap
+  AGL, then 1,000 ft steps to 10,000 ft AMSL, or 250 m steps to 3,000 m, following the site's
+  m / ft setting like every other altitude (tap any altitude to switch; the chosen height
+  snaps to the nearest step). Labels as <Altitude>: 10m | 100m, 33ft | 330ft. Only heights
+  ≥ 100 m above the tapped ground are offered. A short tap
   just picks the side. Aloft is fetched for the tapped point only
   (`GET /api/weather/wind-aloft/point`, server cache 3 h per 0.01° cell): 100 m from ECMWF IFS
   9 km; feet heights interpolated (u/v, linear in height, `windAloft.ts`) between 100 m AGL
