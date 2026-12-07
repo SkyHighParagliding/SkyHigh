@@ -1043,6 +1043,13 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     const h = Math.round(sc.t / HOUR) * HOUR;
     if (h !== scrubHourRef.current) { scrubHourRef.current = h; goToTime(h, 0); }
   }, [goToTime]);
+  // Launch earlier/later: the planner re-runs and the map time follows.
+  const shiftPlannerStart = useCallback((hours: number) => {
+    const t = plannerRef.current.startTime + hours * HOUR;
+    plannerRef.current.shiftStart(hours * HOUR);
+    scrubHourRef.current = null;
+    goToTime(t, 0);
+  }, [goToTime]);
   const startPlanner = useCallback((lat: number, lon: number) => {
     scrubHourRef.current = null;
     plannerRef.current.start({ lat, lon }, currentTime);
@@ -1525,7 +1532,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               aircraft={planner.aircraft} onAircraftChange={planner.setAircraft}
               level={planner.level} onLevelChange={planner.setLevel}
               result={planner.result} loading={planner.loading} error={planner.error}
-              launch={planner.launch} startTime={planner.startTime}
+              launch={planner.launch} startTime={planner.startTime} onShiftStart={shiftPlannerStart}
               placing={planner.placing} draftTurnpoints={planner.turnpoints} closesLoop={planner.closesLoop}
               onUndo={planner.undo} onClear={planner.clear} onReverse={planner.reverse} onDone={planner.done} onCloseLoop={planner.closeLoop}
               onEditRoute={planner.edit}

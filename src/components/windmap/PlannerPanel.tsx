@@ -40,6 +40,8 @@ export interface PlannerPanelProps {
   launch: (LatLon & { name?: string }) | null;
   /** Launch time (the map's current time), epoch ms. */
   startTime: number;
+  /** Move the launch time by ±1 h (the map time follows). Pills show only when given. */
+  onShiftStart?: (hours: number) => void;
   /** Route mode: still adding turnpoints (taps on the map add points). */
   placing: boolean;
   /** Route being placed, NOT including the launch. */
@@ -159,6 +161,12 @@ export default function PlannerPanel(p: PlannerPanelProps) {
       {p.launch && (
         <div className="mt-1.5 leading-tight">
           Launch {p.launch.name ?? `${p.launch.lat.toFixed(4)}, ${p.launch.lon.toFixed(4)}`} · <ClockBtn t={p.startTime} />
+          {p.onShiftStart && (
+            <span className="inline-flex gap-1 ml-1.5 align-middle" data-planner-start>
+              <button className={PILL} onClick={() => p.onShiftStart!(-1)} title="Launch an hour earlier">−1h</button>
+              <button className={PILL} onClick={() => p.onShiftStart!(1)} title="Launch an hour later">+1h</button>
+            </span>
+          )}
         </div>
       )}
 
