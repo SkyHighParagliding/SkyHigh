@@ -4,15 +4,21 @@ import { createPortal } from 'react-dom';
 /**
  * The tapped-point card's wind height pill: left = 10 m (the grid, as drawn on
  * the map), right = "aloft". Tap a side to pick it. Press and hold the right side
- * for HOLD_MS and a value pops up left of the finger: slide down to go higher,
- * up to go lower, one step per STEP_PX; let go to make it the right side.
+ * for HOLD_MS (a bar fills meanwhile) and a value pops up left of the finger:
+ * slide down to go higher, up to go lower, one step per STEP_PX; let go to make
+ * it the right side.
+ *
+ * Touch is handled with native, non-passive touch listeners that
+ * preventDefault: otherwise the phone's own long-press (selection loupe,
+ * context menu) cancels the pointer stream at ~0.5 s, long before HOLD_MS.
+ * Mouse uses pointer events.
  *
  * Steps are 0 = 100 m above ground, else feet AMSL (1,000 … 10,000).
  */
 
 const HOLD_MS = 2000;
 const STEP_PX = 28;
-const MOVE_CANCEL_PX = 10;
+const MOVE_CANCEL_PX = 12;
 
 export function aloftLabel(choice: number): string {
   return choice === 0 ? '100 m' : `${choice.toLocaleString()}'`;
@@ -26,24 +32,105 @@ interface Props {
   onChoose: (choice: number) => void;
 }
 
+interface Hold { x: number; y: number; startIdx: number; timer: ReturnType<typeof setTimeout> | null; active: boolean }
+
 export default function WindHeightPill({ side, choice, steps, onPickSide, onChoose }: Props) {
-  const hold = useRef<{ x: number; y: number; startIdx: number; timer: ReturnType<typeof setTimeout> | null; active: boolean } | null>(null);
-  const suppressClick = useRef(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const hold = useRef<Hold | null>(null);
+  const [pressing, setPressing] = useState(false);
   const [picker, setPicker] = useState<{ x: number; y: number; idx: number } | null>(null);
 
-  useEffect(() => () => { if (hold.current?.timer) clearTimeout(hold.current.timer); }, []);
+  // Latest props for the native listeners (attached once).
+  const live = useRef({ choice, steps, onPickSide, onChoose });
+  live.current = { choice, steps, onPickSide, onChoose };
 
-  const end = () => {
-    if (hold.current?.timer) clearTimeout(hold.current.timer);
-    hold.current = null;
-    setPicker(null);
-  };
+  const g = useRef({
+    idxAt(y: number) {
+      const h = hold.current!;
+      const n = live.current.steps.length;
+      return Math.max(0, Math.min(n - 1, h.startIdx + Math.round((y - h.y) / STEP_PX)));
+    },
+    cancel() {
+      if (hold.current?.timer) clearTimeout(hold.current.timer);
+      hold.current = null;
+      setPressing(false);
+      setPicker(null);
+    },
+    start(x: number, y: number) {
+      g.current.cancel();
+      const startIdx = Math.max(0, live.current.steps.indexOf(live.current.choice));
+      const h: Hold = { x, y, startIdx, timer: null, active: false };
+      h.timer = setTimeout(() => {
+        h.active = true;
+        h.timer = null;
+        setPressing(false);
+        try { navigator.vibrate?.(15); } catch { /* unsupported */ }
+        setPicker({ x: h.x, y: h.y, idx: startIdx });
+      }, HOLD_MS);
+      hold.current = h;
+      setPressing(true);
+    },
+    move(x: number, y: number) {
+      const h = hold.current;
+      if (!h) return;
+      if (!h.active) {
+        if (Math.hypot(x - h.x, y - h.y) > MOVE_CANCEL_PX) g.current.cancel();
+        return;
+      }
+      setPicker({ x, y, idx: g.current.idxAt(y) });
+    },
+    /** Returns true if this release chose a height (so it isn't also a tap). */
+    finish(y: number): boolean {
+      const h = hold.current;
+      const chose = !!h?.active;
+      if (chose) live.current.onChoose(live.current.steps[g.current.idxAt(y)]);
+      g.current.cancel();
+      return chose;
+    },
+  });
 
-  const idxAt = (y: number) => {
-    const h = hold.current!;
-    return Math.max(0, Math.min(steps.length - 1, h.startIdx + Math.round((y - h.y) / STEP_PX)));
-  };
+  // Native touch listeners (React's touch handlers are passive, so they can't
+  // preventDefault the phone's long-press).
+  useEffect(() => {
+    const el = btnRef.current;
+    if (!el) return;
+    const G = g.current;
+    let tracking = false;
+    const ts = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      e.preventDefault(); // no loupe, menu, scroll or synthetic click
+      e.stopPropagation();
+      tracking = true;
+      G.start(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const tm = (e: TouchEvent) => {
+      if (!tracking) return;
+      e.preventDefault();
+      G.move(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const te = (e: TouchEvent) => {
+      if (!tracking) return;
+      tracking = false;
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      const wasHold = hold.current != null; // still a press (not cancelled by moving)
+      if (!G.finish(t.clientY) && wasHold) live.current.onPickSide('aloft'); // a plain tap
+    };
+    const tc = () => { tracking = false; G.cancel(); };
+    el.addEventListener('touchstart', ts, { passive: false });
+    el.addEventListener('touchmove', tm, { passive: false });
+    el.addEventListener('touchend', te, { passive: false });
+    el.addEventListener('touchcancel', tc);
+    return () => {
+      el.removeEventListener('touchstart', ts);
+      el.removeEventListener('touchmove', tm);
+      el.removeEventListener('touchend', te);
+      el.removeEventListener('touchcancel', tc);
+      G.cancel();
+    };
+  }, []);
 
+  const suppressClick = useRef(false);
   const seg = (active: boolean) =>
     `px-1.5 py-0.5 ${active ? 'bg-sky-500 text-white' : 'text-white/60 hover:text-white'}`;
 
@@ -56,53 +143,41 @@ export default function WindHeightPill({ side, choice, steps, onPickSide, onChoo
         10 m
       </button>
       <button
-        className={`${seg(side === 'aloft')} select-none`}
+        ref={btnRef}
+        className={`${seg(side === 'aloft')} relative select-none`}
         style={{ touchAction: 'none', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
         title="Forecast wind higher up (this point only; the map stays 10 m). Press and hold, then slide down/up to change the height."
         data-wind-aloft
         onContextMenu={e => e.preventDefault()}
+        // Mouse (and pen) only: touch is handled by the native listeners above.
         onPointerDown={e => {
-          e.stopPropagation(); // not a card swipe
+          e.stopPropagation(); // never a card swipe
+          if (e.pointerType === 'touch') return;
           e.currentTarget.setPointerCapture(e.pointerId);
-          const startIdx = Math.max(0, steps.indexOf(choice));
-          const h = { x: e.clientX, y: e.clientY, startIdx, timer: null as ReturnType<typeof setTimeout> | null, active: false };
-          h.timer = setTimeout(() => {
-            h.active = true;
-            h.timer = null;
-            try { navigator.vibrate?.(15); } catch { /* unsupported */ }
-            setPicker({ x: h.x, y: h.y, idx: startIdx });
-          }, HOLD_MS);
-          hold.current = h;
+          g.current.start(e.clientX, e.clientY);
         }}
-        onPointerMove={e => {
-          const h = hold.current;
-          if (!h) return;
-          if (!h.active) {
-            if (Math.hypot(e.clientX - h.x, e.clientY - h.y) > MOVE_CANCEL_PX) end();
-            return;
-          }
-          setPicker({ x: e.clientX, y: e.clientY, idx: idxAt(e.clientY) });
-        }}
+        onPointerMove={e => { if (e.pointerType !== 'touch') g.current.move(e.clientX, e.clientY); }}
         onPointerUp={e => {
           e.stopPropagation();
-          const h = hold.current;
-          if (h?.active) {
-            suppressClick.current = true;
-            onChoose(steps[idxAt(e.clientY)]);
-          }
-          end();
+          if (e.pointerType === 'touch') return;
+          if (g.current.finish(e.clientY)) suppressClick.current = true;
         }}
-        onPointerCancel={end}
+        onPointerCancel={e => { if (e.pointerType !== 'touch') g.current.cancel(); }}
         onClick={() => {
           if (suppressClick.current) { suppressClick.current = false; return; }
           onPickSide('aloft');
         }}
       >
         {aloftLabel(choice)}
+        {/* Hold progress: fills over HOLD_MS. */}
+        <span
+          className="absolute left-0 bottom-0 h-[2px] bg-white/90"
+          style={{ width: pressing ? '100%' : 0, transition: pressing ? `width ${HOLD_MS}ms linear` : 'none' }}
+        />
       </button>
       {picker && createPortal(
         <div
-          className="fixed z-[1000] pointer-events-none -translate-x-full -translate-y-1/2 pr-10"
+          className="fixed z-[1000] pointer-events-none -translate-x-full -translate-y-1/2 pr-12"
           style={{ left: picker.x, top: picker.y }}
           data-wind-height-picker
         >
