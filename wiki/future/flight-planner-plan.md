@@ -21,10 +21,11 @@ climb … until a landing is forced.
 
 | # | Decision |
 |---|---|
-| A | **Paragliders and hang gliders.** Separate default polars and climb behaviour. |
+| A | **Paragliders and hang gliders.** HG: **no level toggle**, one set of values for a mid-level glider. |
 | B | **Pilot level is a toggle pill: PG2-3 \| PG4-5** (both offered; defaults differ, see below). |
 | C | **Airspace = hard ceiling, fixed 200 ft buffer** below the floor (60 m when the site shows metres). |
 | D | **Starts from a tapped point** on the weather map (not only sites): a PG5 can launch anywhere with permission. Launch height = ground at the point; launch time = the map's current time. |
+| E | **Saving and sharing in the first version** (per member, share link), plus XCTrack export. |
 
 ## Data we already have
 
@@ -51,10 +52,21 @@ climb … until a landing is forced.
 3. **Conditions at the pilot's position and arrival time**, not just at launch.
 4. **Where landing is possible**: terrain gives height, not landability. Start with
    "anywhere except water, no-fly, (later) towns/forest"; a land-cover dataset later.
-5. **Rules to confirm (SAFA / CASA)**: cloud clearance (Class G: clear of cloud and in
-   sight of ground below 3,000 ft AMSL / 1,000 ft AGL; 1,000 ft vertical and 1,500 m
-   horizontal above that?); maximum altitude without oxygen (10,000 ft?); whether a
-   PG2 rating allows XC at all.
+5. **Rules (from Jon's PG4 study, `Ai Coding Projects\SafaTraining\js\data\pg4.js`,
+   "VMC Criteria & Airspace", Ops Manual 7.1.9):**
+   - **Above 3,000 ft AMSL and above 1,000 ft AGL**: 1,500 m horizontal and 1,000 ft
+     (≈300 m) vertical from cloud → ceiling = cu base − 1,000 ft.
+   - **At or below 3,000 ft AMSL or 1,000 ft AGL (whichever is higher)**: clear of cloud,
+     in sight of ground or water, 5 km visibility → ceiling = just below cu base.
+   - Visibility 5 km below 10,000 ft AMSL.
+   - **Class G (OCTA): no height limit; VMC applies.** Airspace floors usually cap first.
+   - **Minimum 1,000 ft AGL over cities, towns or populous areas** (except launch and
+     landing): keep glides over towns above that, or route round.
+   - Within 10 NM of a controlled aerodrome, controlled-airspace rules apply.
+   - **Oxygen: not in the PG4 notes.** Jon expects it in his Cross Country study, which
+     isn't on the hub (club Drive H: not mounted at the time). Until confirmed, the
+     planner caps at **10,000 ft AMSL**, which is also the top of the wind data (700 hPa).
+   - PG2–PG4: 25 nm from launch (see below).
 
 ## Pilot level toggle (PG2-3 | PG4-5) — suggested defaults
 
@@ -68,12 +80,14 @@ climb … until a landing is forced.
 | Terrain clearance on glides | 200 m | 120 m |
 | Max wind at launch / drift tolerated | lower | higher |
 
-HG gets the same two levels (HG2-3 \| HG4-5) with the HG polar. *(Assumed: confirm.)*
+**Hang gliders: no toggle (Jon).** One set of values for a mid-level glider: the HG polar
+above with the PG4-5 column's behaviour. The 25 nm circle still shows, as information.
 
 ## Assumptions (all adjustable later)
 
-- **Ceiling** = lowest of: boundary-layer top; cu base − cloud clearance; airspace
-  floor − 200 ft; oxygen limit.
+- **Ceiling** = lowest of: boundary-layer top; cu base − cloud clearance (1,000 ft when
+  above 3,000 ft AMSL and 1,000 ft AGL, else just below base); airspace floor − 200 ft;
+  10,000 ft AMSL.
 - **Climb** = W* × level share − glider sink while circling (~1.1 m/s PG).
 - **Thermal spacing** ≈ 2 × boundary-layer depth (deterministic first; good / likely /
   bad variants later).
@@ -130,8 +144,7 @@ no limit. So:
 Source: a club copy of the SAFA Operations Manual privileges (as at 14 Oct 2016),
 https://npc.tidyhq.com/public/pages/beginner-student--pg1--advanced-pg5 . Jon's PG4
 notes (`Ai Coding Projects\SafaTraining`) agree on 25 nm from launch (compass needed
-beyond it, Ops Manual 6.2). **Check the current SAFA Qualifications Manual (5.1.3.3
-PG2, 5.1.4.3 PG3) before building.**
+beyond it, Ops Manual 6.2). **Confirmed correct by Jon, 2026-12-07.**
 
 ## Planned route (Jon, 2026-12-07)
 
@@ -195,7 +208,4 @@ Later: good / likely / bad band; XCTrack QR button in the panel.
 
 ## Open questions
 
-- Cloud clearance and oxygen limit (SAFA ops manual).
-- PG2–PG4 25 nm limit: confirm against the current SAFA manuals.
-- HG levels: same two-level toggle (HG2-3 | HG4-5)?
-- First version: export only, or save/share too?
+- Oxygen limit: from Jon's Cross Country study (to find; not on the hub).
