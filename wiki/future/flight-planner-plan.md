@@ -63,9 +63,8 @@ climb … until a landing is forced.
    - **Minimum 1,000 ft AGL over cities, towns or populous areas** (except launch and
      landing): keep glides over towns above that, or route round.
    - Within 10 NM of a controlled aerodrome, controlled-airspace rules apply.
-   - **Oxygen: not in the PG4 notes.** Jon expects it in his Cross Country study, which
-     isn't on the hub (club Drive H: not mounted at the time). Until confirmed, the
-     planner caps at **10,000 ft AMSL**, which is also the top of the wind data (700 hPa).
+   - **Maximum altitude: 10,000 ft AMSL (Jon, 2026-12-07).** Also the top of the wind
+     data (700 hPa).
    - PG2–PG4: 25 nm from launch (see below).
 
 ## Pilot level toggle (PG2-3 | PG4-5) — suggested defaults
@@ -208,4 +207,4 @@ Later: good / likely / bad band; XCTrack QR button in the panel.
 
 ## Open questions
 
-- Oxygen limit: from Jon's Cross Country study (to find; not on the hub).
+- None open (2026-12-07).
