@@ -37,6 +37,8 @@ import { haversineDistance } from '@/lib/utils';
 import { airspaceAt, airspaceLabel, airspacesAt } from '@/lib/airspaceConflict';
 import { isSiteguideMarking } from '@/lib/xcMapUtils';
 import { markingsAt, MARKING_KINDS } from '@/lib/siteguideMarkings';
+import WindHeightPill from './windmap/WindHeightPill';
+import { ALOFT_FT, windAloftAt, type WindAloft } from './windmap/windAloft';
 import { POWERLINES_MIN_ZOOM, POWERLINE_COLOR, VICMAP_POWERLINES_ATTRIBUTION, formatVoltage, onPowerlineTilesLoaded, powerlinesNear } from './windmap/powerlinesLayer';
 import { NO_ZONES, MARKINGS_MIN_ZOOM, type ZonesToDraw } from './windmap/zonesLayer';
 import { AirspaceRange } from './AirspaceRange';
@@ -628,46 +630,36 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     return { speedKt, direction };
   }, [viewMode, thermalInfo?.lat, thermalInfo?.lon, currentTime, windGrid]);
 
-  // Card wind height: 10 m (the grid, default, same as the map arrows) or 100 m,
-  // fetched for the tapped point only when picked. Not remembered: every visit
-  // starts at 10 m.
-  const [windHeight, setWindHeight] = useState<10 | 100>(10);
-  const [wind100, setWind100] = useState<{ key: string; data: { time: number[]; speed: (number | null)[]; dir: (number | null)[] } | null } | null>(null);
-  const wind100Key = tappedLat != null && tappedLon != null ? `${tappedLat.toFixed(2)},${tappedLon.toFixed(2)}` : null;
+  // Card wind height pill: left 10 m (the grid, default, same as the map
+  // arrows); right "aloft" = 100 m above ground or 1,000–10,000 ft AMSL (press
+  // and hold to change). Aloft is fetched for the tapped point only when picked.
+  // Not remembered: every visit starts at 10 m / 100 m.
+  const [windSide, setWindSide] = useState<'ground' | 'aloft'>('ground');
+  const [aloftChoice, setAloftChoice] = useState(0); // 0 = 100 m AGL, else ft AMSL
+  const [aloft, setAloft] = useState<{ key: string; data: WindAloft | null } | null>(null);
+  const aloftKey = tappedLat != null && tappedLon != null ? `${tappedLat.toFixed(2)},${tappedLon.toFixed(2)}` : null;
   useEffect(() => {
-    if (windHeight !== 100 || !wind100Key || wind100?.key === wind100Key) return;
-    const [lat, lon] = wind100Key.split(',');
+    if (windSide !== 'aloft' || !aloftKey || aloft?.key === aloftKey) return;
+    const [lat, lon] = aloftKey.split(',');
     let cancelled = false;
-    fetch(`/api/weather/wind100/point?lat=${lat}&lon=${lon}`)
+    fetch(`/api/weather/wind-aloft/point?lat=${lat}&lon=${lon}`)
       .then(r => (r.ok ? r.json() : null))
       .catch(() => null)
-      .then(data => { if (!cancelled) setWind100({ key: wind100Key, data }); });
+      .then(data => { if (!cancelled) setAloft({ key: aloftKey, data }); });
     return () => { cancelled = true; };
-  }, [windHeight, wind100Key, wind100?.key]);
-  // 100 m wind at the scrubber time (u/v interpolated between the hourly values).
-  // undefined = still loading, null = no data.
-  const wind100At = useMemo((): { speedKt: number; direction: number } | null | undefined => {
-    if (windHeight !== 100 || !wind100Key) return null;
-    if (wind100?.key !== wind100Key) return undefined;
-    const d = wind100.data;
-    if (!d?.time.length) return null;
-    const t = currentTime / 1000;
-    const i = d.time.findIndex(x => x >= t);
-    if (i < 0) return null;
-    if (i === 0 && d.time[0] - t > 1800) return null;
-    const uv = (k: number) => {
-      const s = d.speed[k], dir = d.dir[k];
-      if (s == null || dir == null) return null;
-      const r = (dir * Math.PI) / 180;
-      return [-s * Math.sin(r), -s * Math.cos(r)] as const;
-    };
-    const b = uv(i);
-    const a = i > 0 ? uv(i - 1) : b;
-    if (!a || !b) return null;
-    const f = i > 0 ? (t - d.time[i - 1]) / (d.time[i] - d.time[i - 1]) : 0;
-    const u = a[0] + (b[0] - a[0]) * f, v = a[1] + (b[1] - a[1]) * f;
-    return { speedKt: Math.hypot(u, v), direction: (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360 };
-  }, [windHeight, wind100Key, wind100, currentTime]);
+  }, [windSide, aloftKey, aloft?.key]);
+  // Heights on offer: 100 m AGL, then each 1,000 ft AMSL at least 100 m above the ground.
+  const aloftSteps = useMemo(() => {
+    const g = typeof tappedGround === 'number' ? tappedGround : 0;
+    return [0, ...ALOFT_FT.filter(ft => ft * 0.3048 >= g + 100)];
+  }, [tappedGround]);
+  const aloftShown = aloftSteps.includes(aloftChoice) ? aloftChoice : 0; // a lower point may rule a height out
+  // Wind at the chosen height and scrubber time. undefined = loading, null = no data.
+  const aloftAt = useMemo((): { speedKt: number; direction: number } | null | undefined => {
+    if (windSide !== 'aloft' || !aloftKey) return null;
+    if (aloft?.key !== aloftKey) return undefined;
+    return windAloftAt(aloft.data, currentTime / 1000, aloftShown, typeof tappedGround === 'number' ? tappedGround : null);
+  }, [windSide, aloftKey, aloft, currentTime, aloftShown, tappedGround]);
 
   const thermalSiteStrength = thermalAtSite ? getThermalStrength(effectiveWstar(thermalAtSite.wstar, thermalAtSite.cape)) : null;
 
@@ -1421,24 +1413,22 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
           const ground = typeof thermalInfo?.groundAmsl === 'number' ? thermalInfo.groundAmsl : undefined;
           const liveDir = liveWind ? (liveWind.directionDeg != null ? fmtDir(liveWind.directionDeg, dirMode) : liveWind.direction) : '';
           const tl = { lat: tappedLat, lon: tappedLon };
-          // 10 m | 100 m switch for the card's forecast wind (the map stays 10 m).
+          // Wind height pill for the card's forecast wind (the map stays 10 m).
           const heightToggle = (
-            <span className="inline-flex shrink-0 self-center rounded-full border border-white/20 overflow-hidden text-[10px] font-semibold leading-none" data-wind-height={windHeight}>
-              {([10, 100] as const).map(h => (
-                <button
-                  key={h}
-                  onClick={() => setWindHeight(h)}
-                  className={`px-1.5 py-0.5 ${windHeight === h ? 'bg-sky-500 text-white' : 'text-white/60 hover:text-white'}`}
-                  title={h === 10 ? 'Forecast wind 10 m above ground (as drawn on the map)' : 'Forecast wind 100 m above ground (this point only; the map stays 10 m)'}
-                >{h} m</button>
-              ))}
-            </span>
+            <WindHeightPill
+              side={windSide}
+              choice={aloftShown}
+              steps={aloftSteps}
+              onPickSide={setWindSide}
+              onChoose={c => { setAloftChoice(c); setWindSide('aloft'); }}
+            />
           );
-          const cardWind = windHeight === 100 ? wind100At : null;
-          const fcstSpeed = windHeight === 100
+          const aloftOn = windSide === 'aloft';
+          const cardWind = aloftOn ? aloftAt : null;
+          const fcstSpeed = aloftOn
             ? (cardWind ? fmtSpeed(cardWind.speedKt, speedUnit) : cardWind === undefined ? '…' : '—')
             : sitesWindInfo ? fmtSpeed(sitesWindInfo.speed, speedUnit) : '';
-          const fcstDir = windHeight === 100
+          const fcstDir = aloftOn
             ? (cardWind ? fmtDir(cardWind.direction, dirMode) : '')
             : sitesWindInfo ? fmtDir(sitesWindInfo.direction, dirMode) : '';
           const headline = mapOnly ? (
@@ -1587,7 +1577,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   )}
                   {/* Wind line doubles as the wind-flow toggle. */}
                   {tappedWind && (() => {
-                    const w = windHeight === 100 ? cardWind : tappedWind;
+                    const w = aloftOn ? cardWind : tappedWind;
                     return (
                       <div className="flex items-center gap-1.5">
                         <button onClick={() => setShowWindOnThermal(v => !v)} className={`block text-left text-[10px] ${showWindOnThermal ? 'text-sky-500 font-semibold' : CLICKABLE}`} title="Show/hide wind flow on the map">

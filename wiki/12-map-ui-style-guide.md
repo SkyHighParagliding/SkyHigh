@@ -108,11 +108,17 @@ Wind, Thermal, Radar and Map use the **same card, same order**; only the content
   its 3-day end; radar returns to the 3-day grid. 7-day times read "Wed 11, 11:00 am".
 - **Now pill** (first, before -1h): jumps to the forecast hour nearest the real time, from the
   7-day grid too; greyed out when already there (`forecastIsNow`).
-- **10 m | 100 m switch** (Wind headline, and beside Thermal's Wind line): which height the
-  card's forecast wind is for. 10 m is the default every visit and is what the map draws.
-  100 m is fetched for the tapped point only (`GET /api/weather/wind100/point`, ECMWF IFS
-  9 km hourly, server cache 3 h per 0.01° cell), u/v interpolated to the scrubber time;
-  "…" while loading, "—" if unavailable. The map arrows stay 10 m. Live readings are unchanged.
+- **Wind height pill** (`WindHeightPill.tsx`; Wind headline, and beside Thermal's Wind line):
+  left **10 m** = the grid, what the map draws, default every visit. Right = "aloft", starts
+  at **100 m** above ground. **Press and hold the right side 2 s**: the height pops up left of
+  the finger; slide down = higher, up = lower (28 px a step), let go to set it. Steps: 100 m
+  AGL, then 1,000–10,000 ft AMSL (only heights ≥ 100 m above the tapped ground). A short tap
+  just picks the side. Aloft is fetched for the tapped point only
+  (`GET /api/weather/wind-aloft/point`, server cache 3 h per 0.01° cell): 100 m from ECMWF IFS
+  9 km; feet heights interpolated (u/v, linear in height, `windAloft.ts`) between 100 m AGL
+  and the 1000/925/850/700 hPa levels of ECMWF IFS 0.25° at their forecast heights for that
+  hour (the only levels it serves below 10,000 ft; levels under the terrain are dropped).
+  "…" while loading, "—" if unavailable. The map arrows stay 10 m; live readings unchanged.
 - **Marking labels** (Layers → Landing zones on): each siteguide marking under the pin, in
   its map colour, most restrictive first — No fly zone, No landing, Power line, Hazard,
   No launching, Emergency landing only, Landing zone — then its own name and siteguide
