@@ -116,7 +116,22 @@ HG gets the same two levels (HG2-3 \| HG4-5) with the HG polar. *(Assumed: confi
 
 PG2 pilots are limited to a distance from launch. With PG2-3 selected, draw that
 radius round the launch and **warn** when the max-distance line or any planned
-turnpoint/leg goes outside it. *(Distance: TBC from Jon / SAFA.)*
+turnpoint/leg goes outside it.
+
+**The limit is 25 nautical miles (≈ 46 km) from the place the pilot launched**, a
+straight-line radius. It applies to PG2 ("Operations being limited to within 25
+nautical miles of the place at which the pilot launched") and PG3 (same wording);
+**PG4 also, unless a PG5 Safety Officer approves the flight path beforehand**; PG5 has
+no limit. So:
+- PG2-3: 25 nm circle + hard warning outside it.
+- PG4-5: show the 25 nm circle; outside it, note "PG4: needs prior PG5 Safety Officer
+  approval of the flight path".
+
+Source: a club copy of the SAFA Operations Manual privileges (as at 14 Oct 2016),
+https://npc.tidyhq.com/public/pages/beginner-student--pg1--advanced-pg5 . Jon's PG4
+notes (`Ai Coding Projects\SafaTraining`) agree on 25 nm from launch (compass needed
+beyond it, Ops Manual 6.2). **Check the current SAFA Qualifications Manual (5.1.3.3
+PG2, 5.1.4.3 PG3) before building.**
 
 ## Planned route (Jon, 2026-12-07)
 
@@ -151,6 +166,6 @@ turnpoints" + Done / ✕ Exit while in the mode (taps don't open the card meanwh
 ## Open questions
 
 - Cloud clearance and oxygen limit (SAFA ops manual).
-- PG2 distance limit: how far, measured from launch?
+- PG2–PG4 25 nm limit: confirm against the current SAFA manuals.
 - HG levels: same two-level toggle (HG2-3 | HG4-5)?
 - First version: export only, or save/share too?
