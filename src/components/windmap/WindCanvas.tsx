@@ -63,6 +63,9 @@ interface WindCanvasProps {
   onStationClick?: (station: LiveStation) => void;
   /** Airspace / LZ outlines to draw this frame (see zonesLayer.ts). */
   zonesRef?: React.MutableRefObject<ZonesToDraw>;
+  /** Offered every tap first (flight planner); see MapCanvas mapTapRef. */
+  mapTapRef?: React.MutableRefObject<((lat: number, lon: number) => boolean) | null>;
+  fitBoundsRef?: React.MutableRefObject<import('./MapCanvas').FitBounds | null>;
   /** Live "Map" layer switch: true hides the speed overlay and particles (the
    *  base map, outlines, markers and tap-to-read stay). */
   hideOverlayRef?: React.MutableRefObject<boolean>;
@@ -76,7 +79,7 @@ export const WindCanvas = memo(function WindCanvas({
   onTransformChange, siteStatus, siteUpcomingClosureDates, basemapIntensityRef, showLabelsRef, baseMapRef,
   radarEnabledRef, radarOpacityRef, radarFrameRef,
   stationsRef, speedUnitRef, selectedStationIdRef, stationsFadedRef, onStationClick,
-  zonesRef, hideOverlayRef,
+  zonesRef, hideOverlayRef, mapTapRef, fitBoundsRef,
 }: WindCanvasProps) {
   const siteMarkersRef = useRef(siteMarkers);
   siteMarkersRef.current = siteMarkers;
@@ -254,6 +257,8 @@ export const WindCanvas = memo(function WindCanvas({
       onSiteClick={onSiteClick}
       markerHitSuppressesPin={false}
       onPinChange={handlePinChange}
+      mapTapRef={mapTapRef}
+      fitBoundsRef={fitBoundsRef}
       clearPinRef={mapClearPinRef}
       setPinGeoRef={mapSetPinGeoRef}
       projectionRef={projectionRef}

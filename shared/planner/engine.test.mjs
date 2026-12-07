@@ -1,0 +1,239 @@
+/**
+ * Flight planner engine tests — synthetic environments, no network/DB.
+ *
+ * Run with:  npm run test:planner
+ */
+import assert from 'node:assert/strict';
+import { simulatePlan } from './engine.ts';
+import { scoreRoute } from './score.ts';
+import { distanceM } from './geo.ts';
+import { MAX_ALT_M, AIRSPACE_BUFFER_M, PG_LIMIT_M } from './types.ts';
+
+const START = Date.UTC(2026, 11, 7, 0, 0, 0); // ~11:00 AEDT
+const H = 3600e3;
+const LAUNCH = { lat: -37, lon: 145, name: 'Test launch' };
+
+let passed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log(`  ok  ${name}`); }
+  catch (e) { console.error(`  FAIL ${name}`); throw e; }
+}
+
+function mkEnv(o = {}) {
+  const ground = o.ground ?? (() => 200);
+  const wind = o.wind ?? { u: 10, v: 0 };
+  const hours = o.hours ?? 6;
+  return {
+    groundM: (lat, lon) => ground(lat, lon),
+    isWater: () => false,
+    thermal: o.thermal ?? ((lat, lon, t) => (t > START + hours * H ? null : {
+      wstar: o.wstar ?? 2, blhAgl: o.blh ?? 1800, ...(o.cuBaseAgl != null ? { cuBaseAgl: o.cuBaseAgl } : {}),
+    })),
+    wind: () => wind,
+    airspaceCap: o.airspace ? () => o.airspace : () => null,
+    noFly: () => null,
+  };
+}
+
+const req = (extra = {}) => ({ mode: 'max', launch: LAUNCH, startTime: START, aircraft: 'pg', level: 'pg45', ...extra });
+
+function checkRun(run, env, label) {
+  const p = run.path;
+  assert.ok(p.length >= 2 || run.endReason !== 'goal', `${label}: path too short`);
+  assert.equal(p[0].phase, 'launch', `${label}: first point launch`);
+  for (let i = 0; i < p.length; i++) {
+    const q = p[i];
+    const g = env.groundM(q.lat, q.lon) ?? 0;
+    assert.ok(q.alt >= g - 1, `${label}: alt ${q.alt} below ground ${g} at ${i}`);
+    assert.ok(q.alt <= MAX_ALT_M + 1, `${label}: above max alt`);
+    if (i) {
+      assert.ok(q.t >= p[i - 1].t, `${label}: time went backwards at ${i}`);
+      assert.ok(q.dist >= p[i - 1].dist - 1e-6, `${label}: dist went backwards at ${i}`);
+    }
+  }
+  assert.equal(run.landing.phase, 'land', `${label}: landing phase`);
+  assert.equal(p[p.length - 1], run.landing, `${label}: landing is last path point`);
+  assert.ok(p.length <= 1500, `${label}: path too long`);
+  assert.ok(run.profile.length <= 650, `${label}: profile too long (${run.profile.length})`);
+}
+
+function checkResult(res, env, label) {
+  checkRun(res.best, env, `${label} best`);
+  for (const r of res.fan ?? []) { checkRun(r, env, `${label} fan ${r.heading}`); assert.ok(r.path.length <= 200); }
+}
+
+// ── (1) Uniform westerly 10 m/s ──────────────────────────────────────────────
+const env1 = mkEnv();
+let res1;
+test('1: max mode downwind, sawtooth, plausible distance', () => {
+  res1 = simulatePlan(env1, req());
+  checkResult(res1, env1, 't1');
+  const b = res1.best;
+  assert.ok(Math.abs(b.heading - 90) <= 15, `best heading ${b.heading}`);
+  assert.equal(res1.fan.length, 19);
+  assert.equal(res1.reach.length, 20);
+  assert.ok(b.thermals.length >= 5, 'several thermals');
+  const phases = b.path.map(p => p.phase);
+  assert.ok(phases.includes('climb') && phases.includes('glide'));
+  assert.ok(b.straightDist > 50e3 && b.straightDist < 400e3, `distance ${b.straightDist}`);
+  assert.equal(b.endReason, 'thermal-window');
+  assert.ok(res1.warnings.some(w => w.kind === 'thermal-window'));
+  assert.ok(b.profile.length > b.path.length / 2);
+  for (const s of b.profile) assert.ok(s.ceiling <= MAX_ALT_M + 1e-6);
+  const thermal1 = b.thermals.map(t => Math.round(t.topAlt));
+  console.log(`     summary: ${(b.straightDist / 1000).toFixed(1)} km straight, ${(b.pathDist / 1000).toFixed(1)} km path, ` +
+    `${(b.durationS / 3600).toFixed(2)} h, ${b.thermals.length} thermals, avg climb ` +
+    `${(b.thermals.reduce((a, t) => a + t.climb, 0) / b.thermals.length).toFixed(2)} m/s, first tops ${thermal1.slice(0, 5).join(', ')} m, ` +
+    `path ${b.path.length} pts, profile ${b.profile.length}`);
+});
+
+// ── (2) Airspace cap ─────────────────────────────────────────────────────────
+test('2: airspace floor 1200 m caps every climb at 1200 − 61', () => {
+  const env = mkEnv({ airspace: { floorM: 1200, name: 'C LL 1200' } });
+  const res = simulatePlan(env, req());
+  checkResult(res, env, 't2');
+  assert.ok(res.best.thermals.length > 0);
+  for (const r of [res.best]) for (const th of r.thermals) assert.ok(th.topAlt <= 1200 - AIRSPACE_BUFFER_M + 1e-6, `top ${th.topAlt}`);
+  assert.ok(res.best.thermals.some(th => th.cappedBy === 'airspace'));
+  assert.ok(res.warnings.some(w => w.kind === 'airspace' && w.message.includes('C LL 1200')));
+  for (const s of res.best.profile) assert.equal(s.airspaceFloor, 1200);
+});
+
+// ── (3) Cloud base rule ──────────────────────────────────────────────────────
+test('3: cu base 1000 AGL over 200 m ground ⇒ ceiling 1200 − 304.8', () => {
+  const env = mkEnv({ cuBaseAgl: 1000 });
+  const res = simulatePlan(env, req());
+  checkResult(res, env, 't3');
+  const cap = 1200 - 304.8;
+  assert.ok(res.best.thermals.length > 0);
+  for (const th of res.best.thermals) assert.ok(th.topAlt <= cap + 1e-6, `top ${th.topAlt}`);
+  assert.ok(res.best.thermals.some(th => th.cappedBy === 'cloud' && Math.abs(th.topAlt - cap) < 0.5));
+  // low base: 500 AGL over 200 ⇒ 700 AMSL < 914 ⇒ just below base (−30)
+  const env2 = mkEnv({ cuBaseAgl: 500 });
+  const res2 = simulatePlan(env2, req());
+  checkResult(res2, env2, 't3b');
+  for (const th of res2.best.thermals) assert.ok(th.topAlt <= 700 - 30 + 1e-6);
+});
+
+// ── (4) Ridge across the course ──────────────────────────────────────────────
+test('4: 2000 m ridge across the course stops the downwind run (terrain)', () => {
+  const ridge = (lat, lon) => (lon >= 145.3 && lon <= 145.4 ? 2000 : 200);
+  const env = mkEnv({ ground: ridge });
+  const res = simulatePlan(env, req());
+  checkResult(res, env, 't4');
+  const east = [res.best, ...res.fan].find(r => r.heading === 90);
+  assert.ok(east, 'heading 90 run');
+  assert.equal(east.endReason, 'terrain');
+  assert.ok(east.landing.lon < 145.3, `landed at ${east.landing.lon}`);
+  assert.ok(res.warnings.length >= 0);
+  // full-resolution check on every fan path point
+  for (const r of res.fan) for (const p of r.path) assert.ok(p.alt >= ridge(p.lat, p.lon) - 1);
+});
+
+// ── (5) Route mode triangle + score ──────────────────────────────────────────
+test('5: closed triangle route: turnpoints, reverse, score', () => {
+  const env = mkEnv({ wind: { u: 3, v: 2 }, hours: 8 });
+  const tps = [{ lat: -37, lon: 145.2, name: 'East' }, { lat: -37.15, lon: 145.1, name: 'South' }];
+  const res = simulatePlan(env, req({ mode: 'route', turnpoints: tps, closesLoop: true }));
+  checkResult(res, env, 't5');
+  assert.equal(res.turnpoints.length, 3);
+  assert.equal(res.turnpoints[2].name, 'Launch (goal)');
+  assert.ok(res.reverse, 'reverse present');
+  assert.equal(res.score.kind, 'fai-triangle');
+  assert.equal(res.score.multiplier, 1.4);
+  for (const tp of res.turnpoints) assert.ok(['reached', 'marginal', 'not-reached'].includes(tp.status));
+  if (res.best.endReason === 'goal') {
+    assert.ok(res.turnpoints.every(t => t.status !== 'not-reached'));
+    let prev = START;
+    for (const tp of res.turnpoints) { assert.ok(tp.eta >= prev); prev = tp.eta; }
+  }
+  console.log(`     route: ${res.best.endReason}, ${res.turnpoints.map(t => `${t.name}:${t.status}`).join(' ')}, ` +
+    `fwd ${(res.best.durationS / 60).toFixed(0)} min, reverse ${res.reverse.completed ? 'done' : res.reverse.endReason} ${(res.reverse.durationS / 60).toFixed(0)} min, ` +
+    `score ${res.score.kind} ${res.score.points} pts`);
+
+  // score.ts directly
+  const L = { lat: -37, lon: 145 };
+  const fai = scoreRoute(L, [{ lat: -37, lon: 145.2 }, { lat: -37.15, lon: 145.1 }], true);
+  assert.equal(fai.kind, 'fai-triangle');
+  assert.ok(fai.minLegShare >= 0.28);
+  const perim = distanceM(L, { lat: -37, lon: 145.2 }) + distanceM({ lat: -37, lon: 145.2 }, { lat: -37.15, lon: 145.1 }) + distanceM({ lat: -37.15, lon: 145.1 }, L);
+  assert.ok(Math.abs(fai.distM - perim) < 1);
+  assert.equal(fai.points, Math.round(perim / 1000 * 1.4 * 10) / 10);
+  const flat = scoreRoute(L, [{ lat: -37, lon: 145.3 }, { lat: -37.02, lon: 145.15 }], true);
+  assert.equal(flat.kind, 'flat-triangle');
+  assert.ok(flat.minLegShare < 0.28);
+  assert.equal(flat.multiplier, 1.2);
+  const oar = scoreRoute(L, [{ lat: -37, lon: 145.3 }], true);
+  assert.equal(oar.kind, 'out-and-return');
+  assert.ok(Math.abs(oar.distM - 2 * distanceM(L, { lat: -37, lon: 145.3 })) < 1);
+  const free = scoreRoute(L, [{ lat: -37, lon: 145.3 }, { lat: -37.1, lon: 145.5 }], false);
+  assert.equal(free.kind, 'free');
+  assert.equal(free.multiplier, 1);
+  // launch sent as last turnpoint is not double-counted
+  const fai2 = scoreRoute(L, [{ lat: -37, lon: 145.2 }, { lat: -37.15, lon: 145.1 }, L], true);
+  assert.equal(fai2.kind, 'fai-triangle');
+  // 3 TPs + launch ⇒ triangle on the TPs
+  const t3 = scoreRoute(L, [{ lat: -36.95, lon: 145.05 }, { lat: -36.95, lon: 145.25 }, { lat: -37.12, lon: 145.15 }], true);
+  assert.equal(t3.kind, 'fai-triangle');
+});
+
+test('5b: open route to a point downwind reaches goal', () => {
+  const env = mkEnv({ wind: { u: 5, v: 0 } });
+  const res = simulatePlan(env, req({ mode: 'route', turnpoints: [{ lat: -37, lon: 145.3, name: 'Goal' }] }));
+  checkResult(res, env, 't5b');
+  assert.equal(res.best.endReason, 'goal');
+  assert.notEqual(res.turnpoints[0].status, 'not-reached');
+  assert.equal(res.reverse, undefined);
+  assert.equal(res.score.kind, 'free');
+});
+
+// ── (6) Pilot level ──────────────────────────────────────────────────────────
+test('6: PG4-5 goes at least as far as PG2-3', () => {
+  const a = simulatePlan(env1, req({ level: 'pg23' }));
+  const b = simulatePlan(env1, req({ level: 'pg45' }));
+  checkResult(a, env1, 't6a');
+  assert.ok(b.best.straightDist >= a.best.straightDist, `${b.best.straightDist} vs ${a.best.straightDist}`);
+  console.log(`     PG2-3 ${(a.best.straightDist / 1000).toFixed(1)} km, PG4-5 ${(b.best.straightDist / 1000).toFixed(1)} km`);
+  const hg = simulatePlan(env1, req({ aircraft: 'hg', level: 'pg23' }));
+  checkResult(hg, env1, 't6hg');
+  assert.ok(hg.assumptions.glider.startsWith('Hang glider'));
+});
+
+// ── (7) No thermals at launch ────────────────────────────────────────────────
+test('7: no usable thermals ⇒ warning and a single glide', () => {
+  const hill = (lat, lon) => Math.max(200, 700 - 0.4 * distanceM({ lat, lon }, LAUNCH));
+  const env = mkEnv({ ground: hill, wstar: 0.5 });
+  const res = simulatePlan(env, req());
+  checkResult(res, env, 't7');
+  assert.ok(res.warnings.some(w => w.kind === 'no-thermals'));
+  assert.equal(res.best.thermals.length, 0);
+  assert.ok(!res.best.path.some(p => p.phase === 'climb'));
+  assert.ok(res.best.straightDist > 1000, 'glided off the hill');
+  // calm ⇒ 36-heading fan, no launch in reach
+  const calm = simulatePlan(mkEnv({ wind: { u: 0.5, v: 0 } }), req());
+  assert.equal(calm.fan.length, 36);
+  assert.equal(calm.reach.length, 36);
+});
+
+// ── (8) 25 nm warnings ───────────────────────────────────────────────────────
+test('8: 25 nm warning text by level', () => {
+  const cases = [
+    [{ level: 'pg23' }, 'Beyond 25 nm from launch: not allowed for PG2-3 pilots'],
+    [{ level: 'pg45' }, 'Beyond 25 nm from launch: PG4 needs prior PG5 Safety Officer approval of the flight path'],
+    [{ aircraft: 'hg', level: 'hg' }, 'Goes beyond 25 nm from launch'],
+  ];
+  for (const [extra, text] of cases) {
+    const res = simulatePlan(env1, req(extra));
+    assert.ok(res.best.straightDist > PG_LIMIT_M);
+    const w = res.warnings.find(x => x.kind === 'pg-limit-25nm');
+    assert.ok(w, `warning for ${extra.level}`);
+    assert.equal(w.message, text);
+  }
+  // route turnpoint beyond 25 nm also warns even if not reached
+  const env = mkEnv({ wstar: 0.5 });
+  const res = simulatePlan(env, req({ mode: 'route', level: 'pg23', turnpoints: [{ lat: -37, lon: 145.6 }] }));
+  assert.ok(res.warnings.some(x => x.kind === 'pg-limit-25nm'));
+  assert.equal(res.turnpoints[0].status, 'not-reached');
+});
+
+console.log(`\nplanner engine: ${passed} tests passed`);

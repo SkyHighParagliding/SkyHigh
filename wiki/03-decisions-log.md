@@ -995,3 +995,15 @@ Last updated: 2026-10-08
 **Blocked by:** Vicmap kept as the fallback if OpenTopoMap's tracks aren't enough (needs Jon's OK for the CSP change + a licence check).  
 **Confirms:** DECISION-015, DECISION-016 (Map is a 4th peer layer).  
 **Update 2026-12-07 (Jon):** the Map | Topo | Satellite choice moved into the Layers menu; the base-map detail slider (fixed at the admin ceiling) and town-names toggle (always on) were removed from the card. A 4th Layers tick, **Known power lines**, draws Vicmap Infrastructure – Power Line (CC BY 4.0, whole state, served as z12 tiles from our own server, so no CSP change). That's Vicmap *data*, not the Vicmap tile base, which is still only a fallback. Card additions: Now pill, airspace list on every layer, siteguide marking labels. See `wiki/12-map-ui-style-guide.md` rules 6, 11, 14.
+
+## DECISION-026: Flight Planner Simulates on the Server
+**Date:** 2026-12-07  
+**Context:** The planner needs wind at height along the whole possible path, terrain, airspace and the thermal grid for a fan of 19 runs.  
+**Options considered:**
+- A: Simulate in the browser: needs the client to fetch a wind corridor and terrain itself; slow on phones.
+- B: Simulate on the server with a pure shared engine (`shared/planner/engine.ts`) and a preloaded synchronous environment.
+
+**Chosen:** B  
+**Rationale:** One cached wind corridor serves every pilot in an area for 3 h (Open-Meteo cost), terrain/airspace are already server-side, and the engine stays pure and testable with synthetic environments.  
+**Reversibility:** Easy: the engine is pure and could run in a worker later.  
+**Confirms:** wiki/future/flight-planner-plan.md (Jon's decisions A–E).

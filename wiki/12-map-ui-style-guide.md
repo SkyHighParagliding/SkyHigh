@@ -108,6 +108,7 @@ Wind, Thermal, Radar and Map use the **same card, same order**; only the content
   its 3-day end; radar returns to the 3-day grid. 7-day times read "Wed 11, 11:00 am".
 - **Now pill** (first, before -1h): jumps to the forecast hour nearest the real time, from the
   7-day grid too; greyed out when already there (`forecastIsNow`).
+- **Flight planner panel** (`PlannerPanel.tsx`; card's **Plan** button): takes the card's slot while planning (no other card, no site popup). Same dark card, pills like the card's, pull tab; folded = pills + summary + warning count (default on phones). Map drawing in `plannerLayer.ts`: path coloured by height AGL (green ≥1000 m → amber 500 → red ≤250), dashed white planned track + cylinders, amber dashed 25 nm circle, green launch / red landing dots with white outlines. Spec: `wiki/future/flight-planner-plan.md`.
 - **Wind height pill** (`WindHeightPill.tsx`; Wind headline, and beside Thermal's Wind line):
   left **10 m** = the grid, what the map draws, default every visit. Right = "aloft", starts
   at **100 m** above ground. **Press and hold the right side 2 s**: the height pops up left of

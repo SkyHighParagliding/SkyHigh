@@ -77,6 +77,11 @@ export interface MapLayer<R = void> {
 
 export interface MapPin { x: number; y: number; }
 
+export type FitBounds = (
+  box: { latMin: number; latMax: number; lonMin: number; lonMax: number },
+  pad: { top: number; right: number; bottom: number; left: number },
+) => void;
+
 // ---------------------------------------------------------------------------
 // Props
 // ---------------------------------------------------------------------------
@@ -117,6 +122,12 @@ interface MapCanvasProps {
   /** Filled in by MapCanvas so consumers can invert screen coords themselves. */
   projectionRef?: React.MutableRefObject<GeoProjection | null>;
   transformRef?: React.MutableRefObject<ZoomTransform>;
+  /** When set, every tap is offered here first as (lat, lon); returning true
+   *  consumes it (no pin, no site/station hit). Used by the flight planner. */
+  mapTapRef?: React.MutableRefObject<((lat: number, lon: number) => boolean) | null>;
+  /** MapCanvas fills this with a function that fits a lat/lon box into the view,
+   *  leaving `pad` screen px clear on each side (e.g. under a panel). */
+  fitBoundsRef?: React.MutableRefObject<FitBounds | null>;
   containerClassName: string;
   hoverCrosshairClassName: string;
   /** CSS colour for the pinned reticle. A colour, not a class, because the
@@ -247,6 +258,8 @@ export const MapCanvas = memo(function MapCanvas({
   setPinGeoRef,
   projectionRef: projectionRefProp,
   transformRef: transformRefProp,
+  mapTapRef,
+  fitBoundsRef,
   containerClassName,
   hoverCrosshairClassName,
   pinnedCrosshairColor,
@@ -458,6 +471,19 @@ export const MapCanvas = memo(function MapCanvas({
     const d3Container = select(containerRef.current);
     d3Container.call(zoom as Parameters<typeof d3Container.call>[0]);
     d3Container.call((zoom as Parameters<typeof d3Container.call>[0]).transform, transformRef.current);
+    if (fitBoundsRef) {
+      fitBoundsRef.current = (box, pad) => {
+        const a = projection([box.lonMin, box.latMax]), b = projection([box.lonMax, box.latMin]);
+        if (!a || !b) return;
+        const { width: cw, height: ch } = canvasSizeRef.current;
+        const aw = Math.max(40, cw - pad.left - pad.right), ah = Math.max(40, ch - pad.top - pad.bottom);
+        const dx = Math.max(1e-9, Math.abs(b[0] - a[0])), dy = Math.max(1e-9, Math.abs(b[1] - a[1]));
+        const k = Math.min(maxK, Math.max(minK, Math.min(aw / dx, ah / dy)));
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const t = zoomIdentity.translate(pad.left + aw / 2 - mx * k, pad.top + ah / 2 - my * k).scale(k);
+        d3Container.call((zoom as Parameters<typeof d3Container.call>[0]).transform, t);
+      };
+    }
 
     // Warm the initial view immediately (debounce fires after 300 ms so it
     // doesn't race the first render frame).
@@ -699,6 +725,7 @@ export const MapCanvas = memo(function MapCanvas({
       if (prefetchTimer !== null) clearTimeout(prefetchTimer);
       clearInterval(todayInterval);
       resizeObserver.disconnect();
+      if (fitBoundsRef) fitBoundsRef.current = null;
     };
   }, [bounds, siteLat, siteLon, singleSiteZoom, savedCenterLat, savedCenterLon, savedZoom, fallbackZoomK, sizeKey, layers, onTransformChange, onZoomChange]);
 
@@ -718,6 +745,12 @@ export const MapCanvas = memo(function MapCanvas({
     const rect = containerRef.current.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    // A consumer (the flight planner) may take the tap as a geographic point.
+    if (mapTapRef?.current && projectionRef.current) {
+      const g = projectionRef.current.invert?.(transformRef.current.invert([x, y]));
+      if (g && mapTapRef.current(g[1], g[0])) return;
+    }
 
     // Site markers come first: our site stations often sit right on their site,
     // so a station box there must not steal the site tap.
@@ -743,7 +776,7 @@ export const MapCanvas = memo(function MapCanvas({
     if (!markerHitSuppressesPin) pin();
     if (hitSite && onSiteClick) { onSiteClick(hitSite, x, y); return; }
     if (markerHitSuppressesPin) pin();
-  }, [onSiteClick, onPinChange, markerHitSuppressesPin]);
+  }, [onSiteClick, onPinChange, markerHitSuppressesPin, mapTapRef]);
 
   return (
     <div

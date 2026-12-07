@@ -46,6 +46,7 @@ import businessDirectoryRouter from "./server/routes/businessDirectory.js";
 import webcamsRouter from "./server/routes/webcams.js";
 import sizzleRouter from "./server/routes/sizzle.js";
 import qrLinksRouter, { goRedirect } from "./server/routes/qrLinks.js";
+import plannerRouter from "./server/routes/planner.js";
 import competitionsRouter from "./server/routes/competitions.js";
 import pilotAuthRouter from "./server/routes/pilotAuth.js";
 import flightsRouter from "./server/routes/flights.js";
@@ -115,6 +116,9 @@ const stateChangeLimiter = rateLimit({
   },
   skip: (req) => {
     // Skip rate limiting for safe HTTP methods
+    // The flight planner re-runs on every setting change; it has its own
+    // per-IP limit (server/planner/simulateRoute.ts).
+    if (req.path === "/planner/simulate" || req.originalUrl.startsWith("/api/planner/simulate")) return true;
     return ["GET", "HEAD", "OPTIONS"].includes(req.method);
   },
 });
@@ -290,6 +294,7 @@ async function startServer() {
   app.use("/api/webcams", webcamsRouter);
   app.use("/api/sizzle", sizzleRouter);
   app.use("/api/qr-links", qrLinksRouter);
+  app.use("/api/planner", plannerRouter);
   app.use("/api/competitions", competitionsRouter);
   app.use("/api/pilot-auth", pilotAuthRouter);
   app.use("/api/public-contacts", publicContactsRouter);

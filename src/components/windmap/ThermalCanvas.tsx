@@ -44,6 +44,9 @@ interface ThermalCanvasProps {
   initialPinGeoRef?: React.MutableRefObject<{ lat: number; lon: number } | null>;
   /** Airspace / LZ outlines to draw this frame (see zonesLayer.ts). */
   zonesRef?: React.MutableRefObject<ZonesToDraw>;
+  /** Offered every tap first (flight planner); see MapCanvas mapTapRef. */
+  mapTapRef?: React.MutableRefObject<((lat: number, lon: number) => boolean) | null>;
+  fitBoundsRef?: React.MutableRefObject<import('./MapCanvas').FitBounds | null>;
   /** Live "Map" layer switch: true hides the thermal overlay, cumulus and wind
    *  trails (the base map, outlines, markers and tap-to-read stay). */
   hideOverlayRef?: React.MutableRefObject<boolean>;
@@ -87,7 +90,7 @@ interface ThermalCanvasProps {
 
 export const ThermalCanvas = memo(function ThermalCanvas({
   thermalGrid, currentTime, siteLat, siteLon,
-  siteMarkers, onSiteClick, onThermalInfoChange, dismissRef, initialPinGeoRef, zonesRef, hideOverlayRef,
+  siteMarkers, onSiteClick, onThermalInfoChange, dismissRef, initialPinGeoRef, zonesRef, hideOverlayRef, mapTapRef, fitBoundsRef,
   sizeKey, savedCenterLat, savedCenterLon, savedZoom,
   onTransformChange, windGrid, showWind, zoomSetpoints = DEFAULT_ZOOM_SETPOINTS,
   basemapIntensityRef, showLabelsRef, baseMapRef,
@@ -312,6 +315,8 @@ export const ThermalCanvas = memo(function ThermalCanvas({
       onSiteClick={onSiteClick}
       markerHitSuppressesPin={true}
       onPinChange={handlePinChange}
+      mapTapRef={mapTapRef}
+      fitBoundsRef={fitBoundsRef}
       clearPinRef={mapClearPinRef}
       setPinGeoRef={mapSetPinGeoRef}
       projectionRef={projectionRef}

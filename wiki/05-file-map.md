@@ -111,6 +111,16 @@ Exports: `upload()`, `download()`, `delete()`, `getPublicUrl()`, `publicUrl(key)
 
 ---
 
+## Flight Planner (`shared/planner/`, `server/planner/`, `windmap/Planner*`; 2026-12-07, DECISION-026)
+Overview + as-built notes: `wiki/future/flight-planner-plan.md`.
+- `shared/planner/types.ts`: the contract (request, env, result, saved plan, 25 nm / 200 ft / 10,000 ft constants).
+- `shared/planner/gliders.ts`: polars and PG2-3 / PG4-5 / HG behaviour values (one place to tune).
+- `shared/planner/engine.ts`: `simulatePlan(env, req)` (pure); `geo.ts`, `score.ts` (FAI/flat/O&R); `xctsk.ts` (XCTrack file + QR). Tests `engine.test.mjs`, `xctsk.test.mjs`.
+- `server/planner/env.ts` (+ `windCorridor.ts`, `terrain.ts`, `airspaceIndex.ts`): builds the synchronous environment for an area. `simulateRoute.ts`: `POST /api/planner/simulate`. `plansRoute.ts`: saved/shared plans. Mounted by `server/routes/planner.ts`.
+- `server/pg_migrations/055_flight_plans.sql`: `flight_plans` (`shareId` unique, `pilotId` null = anonymous share).
+- `src/hooks/usePlanner.ts`: planner state, runs, save/share/My plans.
+- `src/components/windmap/PlannerPanel.tsx`, `PlannerProfile.tsx` (sawtooth chart + scrub), `plannerLayer.ts` (map drawing), `plannerFormat.ts`; `plannerFixture.ts` dev fixtures only.
+
 ## Sausage Sizzle (`data/sizzle/`, `shared/sizzle/`, `src/components/sizzle/`, `/admin/sizzle`)
 
 **Purpose:** club sausage sizzle 31 Oct – 3 Nov 2026: costed Woolworths Bright shopping lists and checklists as PDFs, plus an offline-first iPad till. Decisions: DECISION-019. Task: TASK-037.

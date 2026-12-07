@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import type { ReactNode } from 'react';
 import { Altitude } from '@/components/Altitude';
-import { Loader2, Maximize2, Minimize2, Crosshair, Wind, Thermometer, Info, X, LineChart, ChartLine, CloudRain, Play, Pause, ChevronDown, RadioTower, Map as MapIcon, Layers, Check } from 'lucide-react';
+import { Loader2, Maximize2, Minimize2, Crosshair, Wind, Thermometer, Info, X, LineChart, ChartLine, CloudRain, Play, Pause, ChevronDown, RadioTower, Map as MapIcon, Layers, Check, Route } from 'lucide-react';
 import { useLiveStations } from '@/hooks/useLiveStations';
 import { StationCard } from './windmap/StationCard';
 import { SPEED_FACTOR, type SpeedUnit } from './windmap/StationHistoryChart';
@@ -42,6 +42,13 @@ import { aloftHeights, windAloftAt, type WindAloft } from './windmap/windAloft';
 import { useUnits } from '@/hooks/useUnits';
 import { POWERLINES_MIN_ZOOM, POWERLINE_COLOR, VICMAP_POWERLINES_ATTRIBUTION, formatVoltage, onPowerlineTilesLoaded, powerlinesNear } from './windmap/powerlinesLayer';
 import { NO_ZONES, MARKINGS_MIN_ZOOM, type ZonesToDraw } from './windmap/zonesLayer';
+import type { MapRenderContext, FitBounds } from './windmap/MapCanvas';
+import PlannerPanel from './windmap/PlannerPanel';
+import { drawPlanner } from './windmap/plannerLayer';
+import { usePlanner, CLOSE_LOOP_PX } from '@/hooks/usePlanner';
+import { usePilotAuth } from '@/contexts/PilotAuthContext';
+import { buildXctsk, buildXctskQr } from '../../shared/planner/xctsk';
+import { QRCodeSVG } from 'qrcode.react';
 import { AirspaceRange } from './AirspaceRange';
 
 const M_TO_FT = 3.280839895;
@@ -346,12 +353,15 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   useEffect(() => onPowerlineTilesLoaded(() => setPowerlineTiles(v => v + 1)), []);
   // What the canvases draw this frame (a ref, so switching never remounts the map).
   const zonesRef = useRef<ZonesToDraw>(NO_ZONES);
+  // Flight planner overlay, drawn last by the zones layer (set further down).
+  const plannerDrawRef = useRef<((c: MapRenderContext) => void) | null>(null);
   useEffect(() => {
     zonesRef.current = {
       airspace: showAllAirspace && zones ? zones.features : null,
       markings: showMarkings ? markings : null,
       highlight: shownAirspace,
       powerlines: showPowerlines,
+      extra: (c: MapRenderContext) => plannerDrawRef.current?.(c),
     };
   }, [showAllAirspace, showMarkings, zones, markings, shownAirspace, showPowerlines]);
   const airspaceConflicts = useMemo(() => {
@@ -986,6 +996,120 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     setTime(snapTime(p.t, p.dir));
   }, [windGrid, loading, setTime, snapTime]);
 
+  // ── Flight planner (wiki/future/flight-planner-plan.md) ─────────────────
+  const { token: pilotToken } = usePilotAuth();
+  const planner = usePlanner(pilotToken);
+  const plannerRef = useRef(planner);
+  plannerRef.current = planner;
+  const [plannerQr, setPlannerQr] = useState<string | null>(null);
+  // Map taps while planning add turnpoints; one within CLOSE_LOOP_PX of the
+  // launch (on screen) closes the loop. MapCanvas offers every tap here first.
+  const plannerTapRef = useRef<((lat: number, lon: number) => boolean) | null>(null);
+  plannerTapRef.current = planner.active ? (lat: number, lon: number) => {
+    const p = plannerRef.current;
+    const L = p.launch;
+    let near = false;
+    if (L) {
+      const z = liveViewRef.current?.zoom ?? 10;
+      const mPerPx = 40075016.686 * Math.cos(L.lat * Math.PI / 180) / (256 * Math.pow(2, z));
+      near = haversineDistance(L.lat, L.lon, lat, lon) * 1000 <= CLOSE_LOOP_PX * mPerPx;
+    }
+    // With a result showing, a tap on (near) the path moves the profile cursor there.
+    if (p.result && !(p.mode === 'route' && p.placing)) {
+      const z = liveViewRef.current?.zoom ?? 10;
+      const mPerPx = 40075016.686 * Math.cos(lat * Math.PI / 180) / (256 * Math.pow(2, z));
+      let bestPt: typeof p.result.best.path[number] | null = null, bestD = Infinity;
+      for (const q of p.result.best.path) {
+        const d = haversineDistance(q.lat, q.lon, lat, lon) * 1000;
+        if (d < bestD) { bestD = d; bestPt = q; }
+      }
+      if (bestPt && bestD <= 30 * mPerPx) {
+        handlePlannerScrub({ lat: bestPt.lat, lon: bestPt.lon, t: bestPt.t, alt: bestPt.alt, ground: bestPt.ground, dist: bestPt.dist });
+      }
+      return true;
+    }
+    return p.tap(lat, lon, near);
+  } : null;
+  plannerDrawRef.current = planner.active ? (c: MapRenderContext) => drawPlanner(c, {
+    result: planner.result, draftTurnpoints: planner.turnpoints, launch: planner.launch,
+    mode: planner.mode, level: planner.level, hover: planner.scrub, closesLoop: planner.closesLoop,
+    use24h, placing: planner.placing,
+  }) : null;
+  // Profile scrub: marker on the map, and the map's forecast time follows (hourly).
+  const scrubHourRef = useRef<number | null>(null);
+  const handlePlannerScrub = useCallback((sc: { lat: number; lon: number; t: number; alt: number; ground: number; dist: number } | null) => {
+    plannerRef.current.setScrub(sc);
+    if (!sc) return;
+    const h = Math.round(sc.t / HOUR) * HOUR;
+    if (h !== scrubHourRef.current) { scrubHourRef.current = h; goToTime(h, 0); }
+  }, [goToTime]);
+  const startPlanner = useCallback((lat: number, lon: number) => {
+    scrubHourRef.current = null;
+    plannerRef.current.start({ lat, lon }, currentTime);
+    dismissReadingRef.current();
+    setSelectedStation(null);
+    setSelectedSite(null);
+  }, [currentTime]);
+  const exitPlanner = useCallback(() => {
+    planner.exit();
+    setPlannerQr(null);
+  }, [planner]);
+  // Fit the map to each new result, in the part of the map the panel leaves clear.
+  const plannerFitRef = useRef<FitBounds | null>(null);
+  useEffect(() => {
+    const r = planner.result;
+    if (!r) return;
+    const pts: { lat: number; lon: number }[] = [r.request.launch, ...r.best.path, ...(r.reach ?? []), ...(r.request.turnpoints ?? [])];
+    const box = {
+      latMin: Math.min(...pts.map(p => p.lat)), latMax: Math.max(...pts.map(p => p.lat)),
+      lonMin: Math.min(...pts.map(p => p.lon)), lonMax: Math.max(...pts.map(p => p.lon)),
+    };
+    // At least ~15 km across, so a short glide doesn't zoom in to tile soup.
+    const MIN_SPAN = 0.15;
+    for (const [lo, hi] of [['latMin', 'latMax'], ['lonMin', 'lonMax']] as const) {
+      const grow = MIN_SPAN - (box[hi] - box[lo]);
+      if (grow > 0) { box[lo] -= grow / 2; box[hi] += grow / 2; }
+    }
+    const raf = requestAnimationFrame(() => {
+      const host = containerRef.current?.getBoundingClientRect();
+      const panel = document.querySelector('[data-planner-panel]')?.getBoundingClientRect();
+      const narrow = (host?.width ?? 0) < 640;
+      // Phone: the panel sits over the top of the map, so keep the flight below it.
+      // Wide: it sits on the left, so keep the flight to its right.
+      const top = narrow && host && panel ? Math.max(40, panel.bottom - host.top + 24) : 40;
+      const left = !narrow && host && panel ? Math.max(56, panel.right - host.left + 24) : 56;
+      plannerFitRef.current?.(box, { top, left, right: 64, bottom: 56 });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [planner.result]);
+
+  // A shared plan link: /sites?plan=<shareId>
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('plan');
+    if (id) void plannerRef.current.openShared(id).then(p => { if (p) goToTime(p.request.startTime, 0); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
+  const plannerXctskOpts = () => ({
+    launchAltM: planner.result?.best.path[0]?.ground,
+  });
+  const downloadXctsk = () => {
+    const req = planner.buildRequest();
+    if (!req) return;
+    try {
+      const blob = new Blob([JSON.stringify(buildXctsk(req, plannerXctskOpts()), null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `skyhigh-route-${new Date(req.startTime).toISOString().slice(0, 10)}.xctsk`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    } catch (e) { planner.setNotice((e as Error).message); }
+  };
+  const showXctrackQr = () => {
+    const req = planner.buildRequest();
+    if (!req) return;
+    try { setPlannerQr(buildXctskQr(req, plannerXctskOpts())); } catch (e) { planner.setNotice((e as Error).message); }
+  };
+
   const fmtGap = (ms: number) => (ms % 3600000 === 0 ? `${ms / 3600000}h` : `${Math.round(ms / 60000)}m`);
   const onLongGrid = mapMode === '7day' && gridTimes.length > 0;
   const nextLong = onLongGrid ? gridTimes.find(x => x > currentTime) : undefined;
@@ -1204,6 +1328,8 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                 dismissRef={dismissThermalRef}
                 initialPinGeoRef={carriedGeoRef}
                 zonesRef={zonesRef}
+                mapTapRef={plannerTapRef}
+                fitBoundsRef={plannerFitRef}
                 hideOverlayRef={hideOverlayRef}
                 sizeKey={canvasSizeKey}
                 savedCenterLat={viewLat}
@@ -1263,13 +1389,15 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               stationsFadedRef={stationsFadedRef}
               onStationClick={handleStationClick}
               zonesRef={zonesRef}
+              mapTapRef={plannerTapRef}
+              fitBoundsRef={plannerFitRef}
               hideOverlayRef={hideOverlayRef}
             />
           </Suspense>
         )}
 
         {/* Site popup */}
-        {selectedSite && (
+        {selectedSite && !planner.active && (
           <div
             className="absolute z-30 bg-card rounded-lg shadow-xl border border-border-subtle p-3 min-w-[180px]"
             style={{
@@ -1390,7 +1518,49 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
             ✕ closes it (clears the pin).
             A tapped live station takes the same slot (StationCard); only one
             card shows at a time. */}
-        {shownStation && (
+        {planner.active && (
+          <div className="flex flex-col gap-1.5">
+            <PlannerPanel
+              mode={planner.mode} onModeChange={planner.changeMode}
+              aircraft={planner.aircraft} onAircraftChange={planner.setAircraft}
+              level={planner.level} onLevelChange={planner.setLevel}
+              result={planner.result} loading={planner.loading} error={planner.error}
+              launch={planner.launch} startTime={planner.startTime}
+              placing={planner.placing} draftTurnpoints={planner.turnpoints} closesLoop={planner.closesLoop}
+              onUndo={planner.undo} onClear={planner.clear} onReverse={planner.reverse} onDone={planner.done} onCloseLoop={planner.closeLoop}
+              onEditRoute={planner.edit}
+              onExit={exitPlanner}
+              onScrub={handlePlannerScrub} scrub={planner.scrub}
+              onShowMine={pilotToken ? () => { void planner.listMine(); } : undefined}
+              use24h={use24h} onToggleClock={() => setUse24h(v => !v)}
+              saved={!!planner.saved}
+              onSave={() => { void planner.save(); }}
+              onShare={() => { void planner.share(); }}
+              onShowQr={showXctrackQr}
+              onExportXctsk={downloadXctsk}
+            />
+            {planner.mine && (
+              <div className="bg-black/80 backdrop-blur-sm rounded-lg px-2.5 py-2 w-[min(366px,calc(100vw-1.5rem))] text-[11px] text-white/85" data-planner-mine>
+                <div className="flex justify-between items-center mb-1"><span className="font-semibold text-white">My plans</span><button onClick={() => planner.setMine(null)} aria-label="Close my plans"><X className="w-3.5 h-3.5 text-white/60" /></button></div>
+                {planner.mine.length === 0 && <div className="text-white/60">No saved plans yet.</div>}
+                <ul className="space-y-1 max-h-[30vh] overflow-y-auto">
+                  {planner.mine.map(m => (
+                    <li key={m.id} className="flex items-center gap-2">
+                      <button className="flex-1 text-left text-sky-400 hover:text-sky-300 truncate" onClick={() => { planner.setMine(null); void planner.openShared(m.shareId); }}>{m.name}</button>
+                      <button className="text-white/40 hover:text-red-400" onClick={() => { void planner.deleteMine(m.id); }} title="Delete this plan">Delete</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {planner.notice && (
+              <button onClick={() => planner.setNotice(null)} className="self-start max-w-[min(366px,calc(100vw-1.5rem))] break-all text-left bg-black/80 text-white text-[11px] rounded-md px-2.5 py-1.5" data-planner-notice>
+                {planner.notice}
+              </button>
+            )}
+          </div>
+        )}
+        {!planner.active && shownStation && (
           <StationCard
             station={shownStation}
             sites={sites}
@@ -1411,7 +1581,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
             onClose={closeStation}
           />
         )}
-        {!shownStation && ((viewMode === 'thermal' && thermalInfo) || (viewMode === 'wind' && sitesWindInfo)) && (() => {
+        {!planner.active && !shownStation && ((viewMode === 'thermal' && thermalInfo) || (viewMode === 'wind' && sitesWindInfo)) && (() => {
           const fs = { fontSize: READOUT_FONT_PX };
           const strength = thermalInfo ? getThermalStrength(effectiveWstar(thermalInfo.wstar, thermalInfo.cape)) : null;
           const ground = typeof thermalInfo?.groundAmsl === 'number' ? thermalInfo.groundAmsl : undefined;
@@ -1607,11 +1777,16 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               )}
               {/* Point tools — they describe the tapped point, not the layer, so
                   they're on all three layers. */}
-              {tl.lat != null && tl.lon != null && (meteogramEnabled || skewtEnabled) && (
+              {tl.lat != null && tl.lon != null && (meteogramEnabled || skewtEnabled || !mapOnly) && (
                 <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <button onClick={() => toggleScale()} className={`flex items-center gap-1 text-[10px] ${CLICKABLE}`} title="Altitude scale for Chart & SkewT: PG working band vs full profile">
+                  {!mapOnly && (
+                    <button onClick={() => startPlanner(tl.lat!, tl.lon!)} className={`flex items-center gap-1 text-[10px] font-semibold ${CLICKABLE}`} title="Flight planner: max distance or a planned route from this point, at this time" data-plan-button>
+                      <Route className="w-3 h-3" /> Plan
+                    </button>
+                  )}
+                  {(meteogramEnabled || skewtEnabled) && <button onClick={() => toggleScale()} className={`flex items-center gap-1 text-[10px] ${CLICKABLE}`} title="Altitude scale for Chart & SkewT: PG working band vs full profile">
                     Scale <span className={`font-semibold ${fullScale ? 'text-sky-500' : 'text-white/40'}`}>{fullScale ? 'Full' : 'PG'}</span>
-                  </button>
+                  </button>}
                   {meteogramEnabled && (
                     <button onClick={() => setChartPoint({ lat: tl.lat!, lon: tl.lon!, ground: tappedGround })} className={`flex items-center gap-1 text-[10px] ${CLICKABLE}`} title="Thermal forecast chart for this point">
                       <LineChart className="w-3 h-3" /> Chart
@@ -1668,6 +1843,17 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
           );
         })()}
       </div>
+
+      {plannerQr && (
+        <div className="fixed inset-0 z-[10100] bg-black/70 flex items-center justify-center p-4" onClick={() => setPlannerQr(null)} data-planner-qr>
+          <div className="bg-white rounded-xl p-4 flex flex-col items-center gap-2 max-w-[92vw]" onClick={e => e.stopPropagation()}>
+            <div className="text-sm font-semibold text-neutral-900">Scan in XCTrack</div>
+            <QRCodeSVG value={plannerQr} size={Math.min(300, (typeof window !== 'undefined' ? window.innerWidth : 360) - 80)} level="L" includeMargin />
+            <div className="text-[11px] text-neutral-600 text-center">XCTrack → Task → Import → QR code</div>
+            <button onClick={() => setPlannerQr(null)} className="mt-1 px-4 h-8 rounded-full bg-sky-500 text-white text-sm font-semibold">Close</button>
+          </div>
+        </div>
+      )}
 
       {/* Map scale now lives in the tapped-point card (see scaleBlock); the old
           bottom-left Key pill has been removed. */}

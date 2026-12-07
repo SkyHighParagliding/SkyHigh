@@ -18,6 +18,8 @@ export interface ZonesToDraw {
   highlight: GeoJSON.Feature | null;
   /** Vicmap known power lines (the Layers → Known power lines switch). */
   powerlines: boolean;
+  /** Drawn last, over everything here (the flight planner's track and path). */
+  extra?: ((c: MapRenderContext) => void) | null;
 }
 
 export const NO_ZONES: ZonesToDraw = { airspace: null, markings: null, highlight: null, powerlines: false };
@@ -113,6 +115,7 @@ export function createZonesLayer(zonesRef: React.MutableRefObject<ZonesToDraw> |
         drawVisible(c, z.markings, 0.15, 1.6, true);
       }
       if (z.highlight) drawFeature(c, z.highlight, 0.22, 2.5);
+      z.extra?.(c);
     },
   };
 }

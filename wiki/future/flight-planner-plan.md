@@ -1,13 +1,14 @@
 ---
-title: Flight planner (max distance + planned route) — plan, not built
-status: proposal
+title: Flight planner (max distance + planned route)
+status: built on dev 2026-12-07 (not pushed)
 created: 2026-12-07
 tags: [future, weather-map, xc, planner]
 ---
 
-# Flight planner — plan (not built)
+# Flight planner
 
-Discussed with Jon 2026-12-07. Nothing implemented yet. Two versions:
+Discussed with Jon 2026-12-07 and **built the same day on dev (not pushed)**: see
+"As built" at the end. Two versions:
 
 1. **Max possible distance** from a launch point: how far a flight could go.
 2. **Planned route**: the pilot sets turnpoints; the planner says whether and when
@@ -208,3 +209,45 @@ Later: good / likely / bad band; XCTrack QR button in the panel.
 ## Open questions
 
 - None open (2026-12-07).
+
+## As built (2026-12-07, dev)
+
+**Use:** tap a point on Wind or Thermal → card → **Plan** (point tools row). The panel replaces
+the card: Max Dist | Planned, PG | HG, PG2-3 | PG4-5 (PG only), ✕. Launch = the tapped point,
+start = the map's time. Planned: taps add turnpoints (400 m cylinders); a tap within 30 px of the
+launch, or **Back to launch**, closes the loop; Undo / Clear / Reverse / Done / Edit route. The
+panel folds like the card (folded by default on phones; remembered). Each result refits the map
+into the part the panel leaves clear. Drag the profile, or tap the path on the map, to move the
+marker; the map's forecast time follows (nearest hour). Save (pilot login) / My plans (open,
+delete) / Share link (`/sites?plan=<shareId>`, works without login) / XCTrack QR / .xctsk.
+
+**Where:**
+- Engine (pure, sync): `shared/planner/engine.ts` (+ `geo.ts`, `score.ts`, `gliders.ts` values,
+  `types.ts` contract, `xctsk.ts` XCTrack v1 file + v2 QR). Tests: `npm run test:planner`,
+  `npm run test:xctsk`.
+- Server: `POST /api/planner/simulate` (`server/planner/simulateRoute.ts`), data in
+  `server/planner/env.ts`: thermal grid (same as the map), wind corridor (Open-Meteo
+  ecmwf_ifs025 on a 0.5° lattice, 10 m/100 m + 1000/925/850/700 hPa, cached 3 h per point, ~120
+  locations for a cold max-mode area), z9 terrain tiles, airspace index + siteguide no-fly.
+  Plans: `server/planner/plansRoute.ts`, table `flight_plans` (migration 055).
+  Live env test (costs Open-Meteo calls): `npm run test:planner-env`.
+- Client: `src/hooks/usePlanner.ts`, `windmap/PlannerPanel.tsx`, `PlannerProfile.tsx`,
+  `plannerLayer.ts` (drawn via `zonesRef.extra`), `plannerFormat.ts`; map hooks
+  `mapTapRef` / `fitBoundsRef` on MapCanvas. `plannerFixture.ts` = dev fixtures only.
+
+**Choices made while building (Claude, within the brief):**
+- Max mode fans 19 headings (downwind ±90°, every 10°), or 36 all round below 2 m/s.
+- Max-mode data area: launch ±2.5° lat, ±3.5° lon. A run that reaches its edge stops there
+  ("Reaches the edge of the area the planner has data for").
+- Airspace caps: controlled (A/C/D/E), real R/P areas. Surface-floor sectors = no-fly
+  (NOTAM-activated R areas labelled "if active, check NOTAM"). Danger areas, RMZ/TMZ/MBZ and
+  siteguide notes are not caps.
+- **Strong-wind warning** when the wind 100 m above launch exceeds 20 km/h (PG2-3), 30 (PG4-5),
+  40 (HG): most of the distance is then drift.
+- Out-and-return scored ×1.0 (XContest rule not confirmed); flat triangle ×1.2, FAI ×1.4.
+- The simulate endpoint is exempt from the shared 100-POSTs/hour limit; it has its own 20/min/IP.
+
+**Known limits / next:** not calibrated against Flight History IGCs (phase 4): distances on
+strong-wind days look generous (e.g. 240+ km from Flowerdale on 8 Dec 2026, mostly drift).
+No towns (1,000 ft AGL rule), no landability data, no drag-to-edit turnpoints or snap-to-site
+names yet, no GPX/KML export.
