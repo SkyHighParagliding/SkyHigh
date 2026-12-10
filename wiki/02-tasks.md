@@ -598,6 +598,15 @@ sounding is at `SkewTChart.tsx`; meteogram at `SiteMeteogramChart.tsx`. See also
 
 ---
 
+### TASK-044: Weather-balloon overlay + model check on the SkewT
+- **Status:** ✅ DONE 2026-12-10. Verified locally: parser tests, a live Wyoming → parse → Open-Meteo model check (Laverton 9 Dec 23:15Z: model within 1°C at all levels), and the modal on a test page with live data. **After deploy:** check the Railway log for `radiosonde: Laverton … levels stored` within ~2 min of startup.
+- **Prerequisites:** None
+- **Estimated effort:** M
+- **Description:** DECISION-027. Hourly job fetches missing Laverton/Wagga ascents from the University of Wyoming, stores them thinned in `radiosonde_obs` (migration 056) with model − observed per level. `GET /api/weather/sounding/observed?lat&lon` returns the latest ascent per station (≤ 30 h), nearest first. SkewT draws it dotted (by pressure) and the modal shows a "Weather balloon" box: station pills/Off, time + distance, model check and verdict. Same change: SkewT time labels fixed for daylight saving (were an hour late).
+- **Acceptance criteria:** a SkewT within 450 km shows this morning's balloon; the model check shows per-level differences; Off hides it; no balloon data never breaks the SkewT.
+
+---
+
 **Task Summary:**
 - **Completed:** Phases 0, 1, 2, 3, 6, 7, 9, 10, 11 (TERRAIN-001–003) + Tasks 026, 027, 035, 036 from Phase 4/5 + Review A–E, G
 - **Partial (1):** Task 029 (env var loaded, no setup script yet)

@@ -6,6 +6,7 @@ import { sendEmail } from "./email.js";
 import { query, queryOne, execute } from "../pg.js";
 import { cleanExpiredSessions } from "../middleware/auth.js";
 import { startWebcamJobs } from "../webcams/jobs.js";
+import { pollRadiosondes } from "../radiosonde/index.js";
 
 const log = createLogger("scheduled-jobs");
 
@@ -478,6 +479,13 @@ export async function startScheduledJobs() {
   log.info("Admin session cleanup scheduled: 3:00am Melbourne time");
 
   startWebcamJobs();
+
+  // Weather-balloon soundings (Laverton, Wagga) for the SkewT's observed overlay
+  // and model check. Hourly at :20; only fetches ascents not yet stored.
+  const runRadiosondes = () => pollRadiosondes().catch((e: any) => log.error(`radiosonde poll failed: ${e.message}`));
+  cron.schedule("20 * * * *", runRadiosondes, { timezone: "Australia/Melbourne" });
+  setTimeout(runRadiosondes, 2 * 60_000);
+  log.info("Radiosonde poll scheduled: hourly at :20 (first run in 2 min)");
 
   log.info("Scheduled jobs started: hourly cron checks all configurable task times (Melbourne time)");
 }

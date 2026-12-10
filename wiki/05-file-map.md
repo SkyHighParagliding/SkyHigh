@@ -90,6 +90,11 @@ Observed wind boxes on the Flying Sites map. Plan: `wiki/future/station-overlay-
 | `server/stations/bomParse.ts` | BOM per-station JSON → `LiveStation` + history |
 | `server/stations/siteStations.ts` | Our site stations (latest saved reading per live site) |
 | `server/routes/stations.ts` | `GET /api/weather/stations/live`, `GET /api/weather/stations/history?id=&hours=` (mounted before `/api/weather`) |
+| `server/radiosonde/index.ts` | Weather-balloon soundings (Laverton 94865, Wagga 94910) from Univ. of Wyoming: hourly `pollRadiosondes` (only missing ascents), `computeBias` (model − observed at 925/850/700/500 hPa), `getObservedSoundings` (DECISION-027) |
+| `server/radiosonde/parse.ts` | Pure: Wyoming CSV parser, thinning to ~5 hPa (keeps standard levels + inversions), log-p `obsAt`, `distanceKm` |
+| `server/radiosonde/radiosonde.test.mjs` | Parser tests (`npm run test:radiosonde`); fixture `fixtures/uwyo-94865-2026120923.csv` |
+| `shared/radiosonde.ts` | `ObservedSounding` / `ModelBias` types shared with the SkewT |
+| `server/pg_migrations/056_radiosonde_obs.sql` | Table `radiosonde_obs` (station, obsTime, thinned levels, bias) |
 | `src/hooks/useLiveStations.ts` | react-query hooks (5 min refetch) |
 | `src/components/windmap/stationMarkerRenderer.ts` | Canvas arrow boxes (`9 G12`), declutter, hit test |
 | `src/components/windmap/StationCard.tsx` | Station card in the tapped-point slot |

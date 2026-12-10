@@ -1007,3 +1007,17 @@ Last updated: 2026-10-08
 **Rationale:** One cached wind corridor serves every pilot in an area for 3 h (Open-Meteo cost), terrain/airspace are already server-side, and the engine stays pure and testable with synthetic environments.  
 **Reversibility:** Easy: the engine is pure and could run in a worker later.  
 **Confirms:** wiki/future/flight-planner-plan.md (Jon's decisions A–E).
+
+## DECISION-027: Weather-Balloon Overlay + Model Check on the SkewT
+**Date:** 2026-12-10  
+**Context:** Jon asked to auto-download the Laverton (and Wagga) radiosonde to make the SkewT more accurate, using Windy's download link.  
+**Options considered:**  
+- A: Automate Windy's `dl.windy.com` download link: Windy's own site, not ours to scrape; could break or be blocked.
+- B: NOAA IGRA2: public domain, but its year-to-date files were 6 days stale.
+- C: University of Wyoming `wsgi/sounding?…&type=TEXT:CSV`: free, decoded, today's ascent within ~1 h of release. Often answers 503 "too busy", so retry.
+- Use: (i) interpolate Laverton↔Wagga to each site; (ii) draw the nearest ascent as an "observed" overlay; (iii) compare model vs balloon and show the difference.
+
+**Chosen:** C, with (ii) + (iii).  
+**Rationale:** The balloons are 385 km apart with the Divide between; interpolating them to valley sites like Bright would likely be worse than the model. Shown honestly as "observed at Laverton, 10:15am, 232 km away", plus a model check (ECMWF ifs025 − balloon at 925/850/700/500 hPa) with a plain-English verdict on the 850–700 hPa band, pilots can judge the forecast. Stored history lets us later decide whether to apply a correction to nearby sites.  
+**Reversibility:** Easy: one table, one hourly job, one optional overlay.  
+**Confirms:** SkewT skew fix (`f461902`) — the chart is a true skew-T, so the overlay reads correctly.

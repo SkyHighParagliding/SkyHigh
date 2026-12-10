@@ -205,3 +205,20 @@ No account or API key. The club owns the cameras and is entitled to retrieve the
 - Storage: `webcams/<siteId>/<YYYYMMDD>/...` in R2 (prod) or `/uploads` (dev). Retention `webcamRetentionDays` (default 90).
 - **First production check:** after deploy, open Admin → Cameras and press **Run now**. If `Last error` says the host cannot be reached, Railway cannot see the operator's site (the dev sandbox could not test this).
 - File map: `wiki/05-file-map.md` (Camera Archive section). Design: `wiki/future/flowerdale-cameras-plan.md`.
+
+---
+
+# Weather Balloons (University of Wyoming sounding service)
+
+Supplies observed radiosonde ascents (Bureau of Meteorology balloons) for the SkewT's "Weather balloon" overlay and model check. See DECISION-027.
+
+## Setup
+
+No account or API key. Server-only; hourly at :20 Melbourne (and 2 min after startup), asking only for ascents not yet in `radiosonde_obs`. Stations live in `RADIOSONDE_STATIONS` (`server/radiosonde/index.ts`): Laverton 94865 (~23:15Z and ~11:15Z), Wagga Wagga 94910 (~23:15Z). Add a station there.
+
+## Technical Summary
+
+- `GET https://weather.uwyo.edu/wsgi/sounding?datetime=YYYY-MM-DD HH:00:00&id=<WMO>&type=TEXT:CSV`: ~2,000 rows (2-second samples), UTC times, wind in m/s. Ask for the nominal slot (23:00 / 11:00 UTC); a "no data" answer is HTTP 400.
+- Often answers **503 "server is too busy"**: retried 3× with back-off; a miss is re-asked after 3 h.
+- Not used: Windy's download link (their site), NOAA IGRA2 (days behind).
+- Attribution shown in the modal: "Bureau of Meteorology balloon data, via University of Wyoming".

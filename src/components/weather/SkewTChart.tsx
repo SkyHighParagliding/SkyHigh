@@ -4,6 +4,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { getCompassDirection } from '@/components/windMapTypes';
 import { lclPressureTemp, liftParcel } from '../../../shared/parcel';
 import { openSpline } from '@/lib/spline';
+import type { ObsLevel } from '../../../shared/radiosonde';
 
 // ── Sounding types (mirror server/grid/pointSounding.ts) ────────────────────
 export interface SoundingLevel { p: number; zAmsl: number; t: number; td: number; windSpd: number; windDir: number; }
@@ -56,12 +57,14 @@ function pAtZ(pts: ProfilePt[], z: number): number {
   return pts[pts.length - 1].p;
 }
 
-export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false }: {
+export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false, observed = null }: {
   hour: SoundingHour;
   groundAmsl?: number;
   onReadout?: (r: SkewTReadout) => void;
   /** true = full profile (surface → top of sounding); false = PG working band. */
   fullScale?: boolean;
+  /** An observed weather-balloon ascent to draw faintly over the forecast (by pressure). */
+  observed?: ObsLevel[] | null;
 }) {
   const { units, toggleUnits } = useUnits();
   const { settings } = useSettings();
@@ -153,12 +156,13 @@ export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false }: {
     const take = (v: number) => { lo = Math.min(lo, v); hi = Math.max(hi, v); };
     for (const pt of pts) if (pt.p >= pTop) { take(skewT(pt.t, pt.p)); take(skewT(pt.td, pt.p)); }
     take(skewT(interpAt(pts, pTop, 't'), pTop)); take(skewT(interpAt(pts, pTop, 'td'), pTop));
+    for (const o of observed ?? []) if (o.p <= pBot && o.p >= pTop) { take(skewT(o.t, o.p)); if (o.td != null) take(skewT(o.td, o.p)); }
     take(sfc.t + 12);
     lo = Math.floor((lo - 3) / 10) * 10; hi = Math.ceil((hi + 3) / 10) * 10;
     if (hi - lo < T_SPAN_MIN) hi = lo + T_SPAN_MIN;
     return [lo, hi];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pts, pTop, pBot, sfc.t]);
+  }, [pts, pTop, pBot, sfc.t, observed]);
   const yOf = (p: number) => PAD_T + (Math.log(p) - Math.log(pTop)) / (Math.log(pBot) - Math.log(pTop)) * PLOT_H;
   const xOf = (t: number, p: number) => PAD_L + ((skewT(t, p) - T_MIN) / (T_MAX - T_MIN)) * PLOT_W;
   const tFromX = (x: number, p: number) => T_MIN + ((x - PAD_L) / PLOT_W) * (T_MAX - T_MIN) - SKEW_C_PER_LNP * Math.log(pBot / p);
@@ -195,6 +199,20 @@ export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false }: {
   // ways with height. The parcel line stays a dense polyline — its LCL kink is
   // physical and shouldn't be rounded away.
   const line = (key: 't' | 'td') => openSpline(pts.map(pt => [xOf(pt[key], pt.p), yOf(pt.p)] as [number, number]));
+
+  // Observed balloon traces: already dense (thinned to ~5 hPa), so a plain
+  // polyline. Only the part above this site's surface pressure; gaps where the
+  // sonde lost humidity break the dewpoint line.
+  const obsLine = (key: 't' | 'td') => {
+    let d = '', pen = false;
+    for (const o of observed ?? []) {
+      const v = o[key];
+      if (o.p > pBot + 2 || o.p < pTop - 20 || v == null) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${xOf(v, o.p).toFixed(1)},${yOf(o.p).toFixed(1)} `;
+      pen = true;
+    }
+    return d;
+  };
 
   const onDown = (mode: 'trigger' | 'cursor') => (e: React.PointerEvent) => {
     e.stopPropagation(); (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = mode; move(e);
@@ -261,6 +279,11 @@ export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false }: {
           <line x1={PAD_L} y1={yOf(derived.pLcl)} x2={PAD_L + PLOT_W} y2={yOf(derived.pLcl)} stroke="#1971c2" strokeWidth={1.2} strokeDasharray="2,2" />
         )}
         <line x1={PAD_L} y1={yOf(Math.max(derived.topP, pTop))} x2={PAD_L + PLOT_W} y2={yOf(Math.max(derived.topP, pTop))} stroke="#f08c00" strokeWidth={1.2} strokeDasharray="5,3" />
+        {/* Observed balloon ascent (faint, dotted) under the forecast traces */}
+        {observed && observed.length > 0 && <>
+          <path d={obsLine('td')} fill="none" stroke="#2f9e44" strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="1.5,2.5" strokeLinecap="round" />
+          <path d={obsLine('t')} fill="none" stroke="#e03131" strokeOpacity={0.55} strokeWidth={1.5} strokeDasharray="1.5,2.5" strokeLinecap="round" />
+        </>}
         {/* Environment dewpoint + temperature, parcel ascent */}
         <path d={line('td')} fill="none" stroke="#2f9e44" strokeWidth={2} />
         <path d={line('t')} fill="none" stroke="#e03131" strokeWidth={2} />

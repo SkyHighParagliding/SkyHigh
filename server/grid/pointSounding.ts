@@ -62,8 +62,10 @@ export async function fetchPointSounding(
   lat: number,
   lon: number,
   forecastDays = 2,
+  /** Also include this many past days (the radiosonde model check compares this morning's hour). */
+  pastDays = 0,
 ): Promise<PointSounding | null> {
-  const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)},${forecastDays},${pastDays}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.t < CACHE_TTL_MS) return hit.data;
 
@@ -85,6 +87,7 @@ export async function fetchPointSounding(
     timezone: "Australia/Melbourne",
     forecast_days: String(forecastDays),
   });
+  if (pastDays > 0) params.set("past_days", String(pastDays));
   if (OPEN_METEO_API_KEY) params.set("apikey", OPEN_METEO_API_KEY);
 
   let raw: any;

@@ -25,6 +25,7 @@ import { fetchFineGrid, getCachedFineGrid, clearFineGridCaches, FINE_GRID_CACHE_
 import { fetchThermalGrid, getCachedThermalGrid, THERMAL_GRID_CACHE_KEY } from "../grid/thermalGrid.js";
 import { buildSiteMeteogram } from "../grid/siteMeteogram.js";
 import { fetchPointSounding } from "../grid/pointSounding.js";
+import { getObservedSoundings } from "../radiosonde/index.js";
 import { fetchPointWindAloft } from "../grid/pointWindAloft.js";
 import { getGridFetchStatus, cancelGridFetch } from "../grid/pipeline.js";
 import { extractFullWindGrid, extractThermalGrid, extractWindParticles } from "../grid/extract.js";
@@ -1022,6 +1023,18 @@ router.get("/sounding/point", asyncHandler(async (req, res) => {
   if (!sounding) return res.status(503).json({ error: "Sounding data temporarily unavailable" });
   res.setHeader("Cache-Control", "no-cache");
   res.json(sounding);
+}));
+
+// Latest observed weather-balloon ascents (Laverton, Wagga), nearest first, with
+// the forecast model's error against each. Drawn on the SkewT. Public.
+router.get("/sounding/observed", asyncHandler(async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lon = Number(req.query.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    return res.status(400).json({ error: "Valid lat and lon query params are required" });
+  }
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.json(await getObservedSoundings(lat, lon));
 }));
 
 // Wind above the surface for one tapped point (the map card's height pill: 100 m
