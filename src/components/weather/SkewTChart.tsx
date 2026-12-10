@@ -18,8 +18,13 @@ export interface PointSounding { lat: number; lon: number; times: string[]; hour
 const PAD_L = 58, PAD_R = 34, PAD_T = 12, PAD_B = 26;
 const SVG_H = 440;
 const P_SCAN_TOP = 400;        // parcel/thermal-top search goes to here regardless of the view
-const T_MIN = -30, T_MAX = 40; // °C domain
-const SKEW_FRAC = 0.5;         // isotherms lean this fraction of the plot width over the full height
+// Skew: isotherms lean RIGHT with height by this many °C per unit of ln(p).
+// A standard-atmosphere lapse (~6.5 °C/km, scale height ~8 km) is ~52 °C per
+// unit ln(p), so 45 makes a typical environment trace stand near-vertical and
+// a dry adiabat lean left — the classic skew-T look. Fixed physically (not a
+// fraction of the plot) so the angle means the same in PG and Full views.
+const SKEW_C_PER_LNP = 45;
+const T_SPAN_MIN = 30;         // narrowest temperature axis (°C at the surface)
 const M_TO_FT = 3.280839895;
 
 interface ProfilePt { p: number; t: number; td: number; z: number; ws: number; wd: number; }
@@ -139,11 +144,24 @@ export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false }: {
   const PLOT_H = SVG_H - PAD_T - PAD_B;
   const plotBot = PAD_T + PLOT_H;
 
-  const skewPx = SKEW_FRAC * PLOT_W;
-  const baseW = PLOT_W - skewPx; // temperature axis occupies the un-skewed remainder
+  // Skewed temperature: what the x-axis actually plots (°C, shifted right with height).
+  const skewT = (t: number, p: number) => t + SKEW_C_PER_LNP * Math.log(pBot / p);
+  // Fit the axis to the visible traces (+ drag room for the trigger), in whole
+  // 10° steps. Uses the forecast surface temp so the axis doesn't jump while dragging.
+  const [T_MIN, T_MAX] = useMemo(() => {
+    let lo = Infinity, hi = -Infinity;
+    const take = (v: number) => { lo = Math.min(lo, v); hi = Math.max(hi, v); };
+    for (const pt of pts) if (pt.p >= pTop) { take(skewT(pt.t, pt.p)); take(skewT(pt.td, pt.p)); }
+    take(skewT(interpAt(pts, pTop, 't'), pTop)); take(skewT(interpAt(pts, pTop, 'td'), pTop));
+    take(sfc.t + 12);
+    lo = Math.floor((lo - 3) / 10) * 10; hi = Math.ceil((hi + 3) / 10) * 10;
+    if (hi - lo < T_SPAN_MIN) hi = lo + T_SPAN_MIN;
+    return [lo, hi];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pts, pTop, pBot, sfc.t]);
   const yOf = (p: number) => PAD_T + (Math.log(p) - Math.log(pTop)) / (Math.log(pBot) - Math.log(pTop)) * PLOT_H;
-  const xOf = (t: number, p: number) => PAD_L + ((t - T_MIN) / (T_MAX - T_MIN)) * baseW + skewPx * ((yOf(p) - PAD_T) / PLOT_H);
-  const tFromX = (x: number, p: number) => T_MIN + ((x - PAD_L - skewPx * ((yOf(p) - PAD_T) / PLOT_H)) / baseW) * (T_MAX - T_MIN);
+  const xOf = (t: number, p: number) => PAD_L + ((skewT(t, p) - T_MIN) / (T_MAX - T_MIN)) * PLOT_W;
+  const tFromX = (x: number, p: number) => T_MIN + ((x - PAD_L) / PLOT_W) * (T_MAX - T_MIN) - SKEW_C_PER_LNP * Math.log(pBot / p);
   const pFromY = (y: number) => Math.exp(Math.log(pTop) + (y - PAD_T) / PLOT_H * (Math.log(pBot) - Math.log(pTop)));
 
   useEffect(() => {
@@ -168,7 +186,7 @@ export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false }: {
     for (let p = pBot; p >= pTop; p -= 6) seg.push(`${xOf(p === pBot ? trigT : liftParcel(pBot, trigT, sfc.td, p), p).toFixed(1)},${yOf(p).toFixed(1)}`);
     return 'M' + seg.join(' L');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pBot, pTop, trigT, sfc.td, svgW]);
+  }, [pBot, pTop, trigT, sfc.td, svgW, T_MIN, T_MAX]);
 
   // Environment temp/dewpoint traces as smooth splines through the profile
   // levels, so the sparse sounding reads as an organic curve rather than kinked
@@ -196,7 +214,9 @@ export function SkewTChart({ hour, groundAmsl, onReadout, fullScale = false }: {
   const stepM = units === 'imperial' ? 2000 / M_TO_FT : 500;
   const gridAlts: number[] = [];
   for (let z = Math.ceil(ground / stepM) * stepM; z <= interpAt(pts, pTop, 'z'); z += stepM) gridAlts.push(z);
-  const isotherms: number[] = []; for (let t = T_MIN; t <= T_MAX; t += 10) isotherms.push(t);
+  // Isotherms that cross the plot: colder ones enter from the bottom-left as they lean right.
+  const isotherms: number[] = [];
+  for (let t = Math.floor((T_MIN - SKEW_C_PER_LNP * Math.log(pBot / pTop)) / 10) * 10; t <= T_MAX; t += 10) isotherms.push(t);
   const clipId = 'skewt-clip';
 
   return (
