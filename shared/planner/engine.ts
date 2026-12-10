@@ -52,6 +52,12 @@ const PICKY_FROM = 0.35;
 /** …and from this share on, wants a thermal at least PICKY_SHARE × the expected climb. */
 const PICKY_FULL = 0.8;
 const PICKY_SHARE = 0.8;
+/** No stopping for a thermal above this share of the BL (the climb tapers out from 70%). */
+const NEAR_TOP_SHARE = 0.55;
+/** Route legs: never aim more than this far off the direct bearing to allow for drift, degrees. */
+const MAX_AIM_OFF_DEG = 60;
+/** Warn that a leg can't be held after this long gliding in a row with the drift winning, s. */
+const UNHELD_WARN_S = 300;
 
 /** Deterministic random numbers in [0, 1) (mulberry32). */
 function rng(seed: number): () => number {
@@ -224,7 +230,6 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
   // Distance to the next thermal, m: `spacing` × a random gap. A long gap only
   // when the pilot has the height for it: never beyond GAP_REACH of their glide
   // to the landing-decision height (low down they search close by instead).
-  const stillLd = (g.polar[1].speedKmh * KMH) / (g.polar[1].sinkMs + AIRMASS_SINK_MS);
   const drawGap = (spacing: number) => {
     if (!rand) return spacing;
     const reach = GAP_REACH * Math.max(0, z - ground - g.landDecisionAgl) * stillLd;
@@ -253,6 +258,40 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
     index: i, name: p.name, lat: p.lat, lon: p.lon, radiusM: p.radiusM, status: 'not-reached' as const,
   }));
   const courseBrg = () => opts.heading ?? bearingDeg({ lat, lon }, tps![tpIdx]);
+  /** Still-air glide ratio at trim (with airmass sink). */
+  const stillLd = (g.polar[1].speedKmh * KMH) / (g.polar[1].sinkMs + AIRMASS_SINK_MS);
+  /**
+   * Route legs, gliding: aim upwind of the turnpoint so that the glide to the
+   * next thermal plus the drift while climbing it adds up to progress along the
+   * line to the turnpoint (2026-12-10, Jon: on a crosswind leg the pilot was
+   * aiming straight at TP1 after every climb and drifting off the leg).
+   * Solves |k·d − D| = S for the aim vector, where d = unit vector to the
+   * turnpoint, S = the usual thermal spacing and D = the drift while climbing
+   * back the height that glide loses (S ÷ still-air glide ratio ÷ expected
+   * climb, plus the search time). No real solution (or k ≤ 0): drift beats the glide, so the
+   * leg can't be held.
+   */
+  /** Gliding time in a row that the drift has beaten the glide on this leg, s. */
+  let unheldS = 0;
+  const aimBrg = (): { brg: number; held: boolean } => {
+    const tp = tps![tpIdx];
+    const direct = bearingDeg({ lat, lon }, tp);
+    const S = spacingM(env.thermal(lat, lon, t));
+    if (distanceM({ lat, lon }, tp) <= S + tp.radiusM) return { brg: direct, held: true };
+    const climbS = S / stillLd / expectedClimb() + g.searchS;
+    const w = env.wind(lat, lon, t, z);
+    const De = w.u * climbS, Dn = w.v * climbS;
+    const d = unitFromBearing(direct);
+    const dot = d.e * De + d.n * Dn;
+    const disc = dot * dot - (De * De + Dn * Dn) + S * S;
+    // Can't hold: aim as far upwind as allowed, across the drift.
+    const cross = d.e * Dn - d.n * De;  // drift to the left (+) / right (−) of the leg
+    if (disc < 0) return { brg: normDeg(direct + (cross > 0 ? MAX_AIM_OFF_DEG : -MAX_AIM_OFF_DEG)), held: false };
+    const k = dot + Math.sqrt(disc);
+    const off = normDeg(bearingOfVector(k * d.e - De, k * d.n - Dn) - direct + 180) - 180;
+    const clamped = Math.max(-MAX_AIM_OFF_DEG, Math.min(MAX_AIM_OFF_DEG, off));
+    return { brg: normDeg(direct + clamped), held: k > 0 && clamped === off };
+  };
 
   const checkIntoWind = () => {
     if (!tps || tpIdx >= tps.length) return;
@@ -272,6 +311,7 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       const r = tpResults![tpIdx];
       r.status = 'reached'; r.eta = t; r.arrivalAlt = z; r.arrivalAgl = z - ground;
       tpIdx++;
+      unheldS = 0;
       checkIntoWind();
     }
     return tpIdx >= tps.length;
@@ -408,7 +448,7 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       // Without this a slow climb from a launch with rising ground downwind
       // "landed" a few metres out (Mt Emu, PG2-3, 0 km).
       if (ng > ground) nz = Math.min(Math.max(nz, ng + (z - ground)), cap.alt);
-      if (ng > nz) {
+      if (ng > nz || (ng > ground && ng >= cap.alt - 1)) {   // ground reaching the ceiling: no air left to climb in
         endClimb('weakening', cap);
         warn.add('terrain', 'Drifted into rising terrain while climbing', { lat, lon });
         land('terrain');
@@ -423,7 +463,16 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
     }
 
     // ── Gliding (normal, committed landing, or drifting when the course can't be held)
-    const brg = courseBrg();
+    let brg = courseBrg();
+    if (tps && mode === 'glide') {
+      const a = aimBrg();
+      brg = a.brg;
+      if (a.held) unheldS = 0; else unheldS += DT;
+      if (unheldS >= UNHELD_WARN_S) {
+        warn.add('into-wind', `Wind drift in the climbs is more than the glides can make up: can't hold the leg to ${tps[tpIdx].name}`,
+          { lat, lon }, `drift:${tpIdx}`);
+      }
+    }
 
     if (mode === 'glide' && dist >= nextCand) {
       const e = evalThermal(ctx, lat, lon, t, strength);
@@ -433,7 +482,9 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       const agl = z - ground;
       const picky = Math.max(0, Math.min(1, (hf - PICKY_FROM) / (PICKY_FULL - PICKY_FROM)))
         * Math.max(0, Math.min(1, (agl - 2 * g.landDecisionAgl) / (2 * g.landDecisionAgl)));
-      const passUp = e.usable && picky > 0 && e.base < PICKY_SHARE * picky * expectedClimb();
+      // Nor does a pilot stop to top up in the top quarter of the lift (search time for little height).
+      const nearTop = !!e.sample && e.usable && hf >= NEAR_TOP_SHARE;
+      const passUp = nearTop || (e.usable && picky > 0 && e.base < PICKY_SHARE * picky * expectedClimb());
       if (!passUp && climbableHere(e) && z - ground >= g.minThermalAgl) { startClimb(); continue; }
       strength = drawStrength();
       if (passUp) { nextCand = dist + drawGap(spacingM(e.sample)); }
@@ -593,10 +644,9 @@ function buildProfile(ctx: Ctx, path: PathPoint[]): ProfileSample[] {
     const b = base[i + 1];
     if (!b) break;
     const gap = b.dist - a.dist;
-    const n = Math.floor(gap / step);
+    const n = Math.round(gap / step);   // samples inside this gap, evenly spaced (round: a gap just under one step still gets one)
     for (let k = 1; k <= n; k++) {
-      const f = (k * step) / gap;
-      if (f >= 1) break;
+      const f = k / (n + 1);
       const p = lerpLatLon(a, b, f);
       out.push(sample(p, a.t + (b.t - a.t) * f, a.alt + (b.alt - a.alt) * f, a.dist + gap * f));
     }

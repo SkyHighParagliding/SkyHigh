@@ -251,4 +251,20 @@ test("9: thermals vary (uneven climbs) but the same request gives the same plan"
   assert.notDeepEqual(c.best.thermals.map(t => Math.round(t.topAlt - t.baseAlt)), gains.map(Math.round));
 });
 
+test('10: crosswind leg: the pilot allows for drift; too much drift warns', () => {
+  const north = [{ lat: -36.82, lon: 145, name: 'N20' }];   // 20 km due north
+  const k = 111.2 * Math.cos(37 * Math.PI / 180);
+  const fly = (u, wstar) => simulatePlan(mkEnv({ wind: { u, v: 0 }, wstar, blh: 1500 }), req({ mode: 'route', turnpoints: north }));
+  // 11 km/h from the west, weak day: held close to the line and usually completed.
+  const a = fly(3, 1.8);
+  assert.ok(a.spread.goals >= 6, `goals ${a.spread.goals}/9`);
+  const east = Math.max(...a.best.path.map(p => (p.lon - 145) * k));
+  assert.ok(east < 8, `strays ${east.toFixed(1)} km east of the line`);
+  assert.ok(!a.warnings.some(w => w.message.startsWith('Wind drift')), 'no drift warning when the leg is held');
+  // 29 km/h crosswind on the same day: the leg cannot be held, and the plan says so.
+  const b = fly(8, 1.8);
+  assert.equal(b.spread.goals, 0);
+  assert.ok(b.warnings.some(w => w.kind === 'into-wind' && w.message.startsWith('Wind drift')), 'drift warning');
+});
+
 console.log(`\nplanner engine: ${passed} tests passed`);

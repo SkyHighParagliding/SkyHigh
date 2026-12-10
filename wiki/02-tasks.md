@@ -625,6 +625,15 @@ sounding is at `SkewTChart.tsx`; meteogram at `SiteMeteogramChart.tsx`. See also
 
 ---
 
+### TASK-047: Crosswind route legs: allow for drift
+- **Status:** 🔄 Code done 2026-12-10 (engine tests 1–10 pass, incl. new test 10). **Still to verify:** the ausrasp comparison and Jon's Flowerdale task on real forecasts (Open-Meteo daily limit was hit locally on 10 Dec).
+- **Prerequisites:** TASK-046
+- **Estimated effort:** S
+- **Description:** DECISION-030. Aim upwind of the turnpoint by the next climb's expected drift; warn when a leg can't be held; no top-up thermals near the top; ground reaching the ceiling during a climb lands (ridge-crossing bug).
+- **Acceptance criteria:** held crosswind legs completed and close to the line; unholdable legs warned; no crossing terrain at 0 m AGL.
+
+---
+
 **Task Summary:**
 - **Completed:** Phases 0, 1, 2, 3, 6, 7, 9, 10, 11 (TERRAIN-001–003) + Tasks 026, 027, 035, 036 from Phase 4/5 + Review A–E, G
 - **Partial (1):** Task 029 (env var loaded, no setup script yet)

@@ -301,6 +301,31 @@ fixed it. **After:** PG4-5 152 km average vs ausrasp 114 (geometric ratio 1.33, 
 within ×1.5**, 1 under half); PG2-3 116 km (ratio 0.88, 19/32 within ×1.5). The panel
 shows "Typical of 9 days · range …" and a plain "How it's worked out" explanation.
 
+### Crosswind legs (2026-12-10, DECISION-030)
+
+Jon's Flowerdale → Great Missenden → Mt Broughton task (3 pm, ~17 km/h SW wind): the plan
+flew due north into Mt Broughton. Every glide pointed at TP1, but each ~14 min climb
+drifted ~3 km NE: 57 min climbing drifted 16.5 km NE, 26 min gliding gained 16.1 km NW, so
+the net track was north. Changes:
+- **Aim upwind of the line** (route legs, `aimBrg`): pick the glide heading so that the
+  glide to the next thermal (the usual spacing S) plus the drift while climbing back the
+  height it loses (S ÷ still-air L/D ÷ expected climb + search time) points at the
+  turnpoint. At most 60° off the direct bearing; direct once within S of the cylinder.
+- **Warning** (`into-wind`): "Wind drift in the climbs is more than the glides can make up:
+  can't hold the leg to …" after 5 min of gliding in a row where no heading can hold it.
+- **No top-ups:** no stopping for a thermal above 55% of the BL (climbs taper out from 70%).
+- **Fix:** drifting up rising ground in a climb lands (terrain) once the ground reaches the
+  climb ceiling. The Mt Emu rule (keep height over a windward slope) let a pilot cross a
+  2,000 m ridge at 0 m AGL.
+- **Tried and dropped:** leaving climbs early on crosswind/into-wind legs (at 40/50/60% of
+  the BL): every case got worse (6–19 km and down).
+
+Synthetic 20 km leg due north (engine test 10): 11 km/h crosswind on a W* 1.8 day was 0/9
+completed (10 km off the line); now 8/9, within 6 km. At ~1 m/s climbs an 18 km/h
+crosswind can't be held by any heading (4.2 km of drift per 3.8 km of glide): the plan now
+says so. Not yet re-checked on real forecasts (Open-Meteo daily limit hit on 10 Dec):
+re-run the ausrasp comparison and the Flowerdale task.
+
 Re-run: `npx tsx scripts/planner/calibrate.ts <overlay.json> scripts/planner/ausrasp-2026-12-11.json [pg45|pg23]`
 (save `/api/weather/thermal-overlay` while it still covers the reference dates).
 No towns (1,000 ft AGL rule), no landability data, no drag-to-edit turnpoints or snap-to-site

@@ -1047,3 +1047,16 @@ Last updated: 2026-10-08
 **Rationale:** Uneven climbs like real flights, an honest range instead of one exact number, still repeatable. Agreement with ausrasp improved (19/32 within ×1.5, from 16). Cost ~85 flights / ~1.5 s per plan, well under the 20 s limit.  
 **Reversibility:** Easy: omitting `seed` in `fly()` gives the old even flight; constants at the top of `shared/planner/engine.ts`.  
 **Confirms:** DECISION-028 (calibration), re-checked with `scripts/planner/calibrate.ts`.
+
+## DECISION-030: Planner Pilot Allows for Drift on Route Legs
+**Date:** 2026-12-10  
+**Context:** On a crosswind leg the simulated pilot aimed straight at the turnpoint after every climb, so the drift in the climbs was never made up (Flowerdale task flew north instead of to TP1).  
+**Options considered:**  
+- A: Aim upwind of the turnpoint by the expected drift of the next climb.
+- B: Leave climbs earlier on crosswind legs (less drift).
+- C: Both.
+
+**Chosen:** A, plus a warning when no heading can hold the leg, and no stopping for thermals near the top.  
+**Rationale:** A is what pilots do and fixes the held cases (synthetic 11 km/h crosswind: 0/9 → 8/9 completed). B was tested at three leave heights and made every case worse. When the drift beats the glide, saying so is the honest answer.  
+**Reversibility:** Easy: `MAX_AIM_OFF_DEG = 0` restores aiming direct; constants in `shared/planner/engine.ts`.  
+**Confirms:** DECISION-029 (variation).
