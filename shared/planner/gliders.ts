@@ -27,10 +27,24 @@ export interface GliderProfile {
   terrainClearance: number;
   /** A thermal is only usable if reached at or above this AGL, m. */
   minThermalAgl: number;
+  /**
+   * Time to find and centre each thermal, s: drifting with no height gain. It
+   * counts in the thermal's average climb, so it also lowers the MacCready
+   * speed-to-fly. Calibrated 2026-12-10 (scripts/planner/calibrate.ts): without
+   * it the model found every thermal instantly and glided at ~50 km/h.
+   */
+  searchS: number;
 }
 
-/** Thermal core updraft ≈ CORE_FACTOR × W* (cores are stronger than the BL average). */
-export const CORE_FACTOR = 2.0;
+/**
+ * Thermal core updraft ≈ CORE_FACTOR × W* (cores are stronger than the BL average).
+ * Calibrated 2026-12-10 against ausrasp.com (scripts/planner/calibrate.ts): 2.0
+ * gave ~2× their distances; 1.45 makes PG4-5 climb ≈ W* − circling sink (their
+ * model) and PG2-3 a little less.
+ */
+export const CORE_FACTOR = 1.45;
+/** A thermal needs at least this deep a boundary layer to be usable, m AGL (ausrasp's working-band minimum). */
+export const MIN_BAND_M = 300;
 /** Average sinking air between thermals, m/s. */
 export const AIRMASS_SINK_MS = 0.3;
 /** Thermal spacing ≈ SPACING_FACTOR × boundary-layer depth, clamped. */
@@ -66,6 +80,7 @@ export const GLIDERS: Record<PilotLevel, GliderProfile> = {
     landDecisionAgl: 400,
     terrainClearance: 200,
     minThermalAgl: 200,
+    searchS: 120,
   },
   pg45: {
     label: 'PG4-5 (EN-B)',
@@ -78,6 +93,7 @@ export const GLIDERS: Record<PilotLevel, GliderProfile> = {
     landDecisionAgl: 250,
     terrainClearance: 120,
     minThermalAgl: 125,
+    searchS: 90,
   },
   hg: {
     label: 'Hang glider (mid level)',
@@ -90,6 +106,7 @@ export const GLIDERS: Record<PilotLevel, GliderProfile> = {
     landDecisionAgl: 250,
     terrainClearance: 120,
     minThermalAgl: 125,
+    searchS: 90,
   },
 };
 

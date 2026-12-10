@@ -369,6 +369,9 @@ Thin re-export of `isOnLand` from `shared/landMask.generated.ts`, so windmap cal
 ### `shared/landMask.test.mjs`
 Tests the *decoded* artifact (39 assertions) rather than the raster the bake script builds, so a fault in the RLE writer or varint reader cannot slip through. `npm run test:landmask`.
 
+### `scripts/planner/calibrate.ts`
+Flight planner calibration (DECISION-028): runs `simulatePlan` on a saved `/api/weather/thermal-overlay` against reference max-distance results (`scripts/planner/ausrasp-2026-12-11.json`, 32 ausrasp.com cases) and prints per-case and summary ratios. No database. `buildPlannerEnv(req, { overlay, fetchedAt })` takes the saved overlay.
+
 ### `scripts/bake-land-mask.mjs`
 Builds the above from the GA shapefiles. Contains its own shapefile and dBASE readers, scanline rasteriser, and a separable exact Euclidean distance transform for the buffer. Modes: `--bake [--write]`, `--inspect`, `--islands`, `--map <lonMin> <latMin> <lonMax> <latMax>` (ASCII), `--png [out]`. The source archive is a ~22 MB build input and is **not committed**; the download command is in the script header.
 

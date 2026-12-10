@@ -16,7 +16,7 @@ import type {
 } from './types.js';
 import { AIRSPACE_BUFFER_M, MAX_ALT_M, PG_LIMIT_M } from './types.js';
 import {
-  AIRMASS_SINK_MS, CORE_FACTOR, DEFAULT_TP_RADIUS_M, GLIDERS, MIN_USABLE_CLIMB_MS,
+  AIRMASS_SINK_MS, CORE_FACTOR, DEFAULT_TP_RADIUS_M, GLIDERS, MIN_BAND_M, MIN_USABLE_CLIMB_MS,
   SPACING_FACTOR, SPACING_MAX_M, SPACING_MIN_M, trimKmh,
   type GliderProfile,
 } from './gliders.js';
@@ -33,7 +33,7 @@ const MAX_PATH = 800;
 const MAX_FAN_PATH = 60;
 const MAX_PROFILE = 600;
 const OUTSIDE_WARN_M = 5000;        // thermal grid missing for this much track ⇒ warning
-const TAPER_SHARE = 0.2;            // climb tapers to 0 over the top 20% of the BL
+const TAPER_SHARE = 0.3;            // climb tapers to 0 over the top 30% of the BL (calibrated 2026-12-10, was 20%: tops end nearer RASP hglider)
 const SAME_POINT_M = 50;
 const KMH = 1 / 3.6;
 
@@ -96,7 +96,7 @@ function evalThermal(ctx: Ctx, lat: number, lon: number, t: number): ThermalEval
   if ((s.precip ?? 0) >= 1) return { sample: s, base: 0, usable: false, reason: 'rain' };
   const w = s.wstar * ((s.cloudLow ?? 0) >= 80 ? 0.5 : 1);
   const base = CORE_FACTOR * w * ctx.g.climbShare - ctx.g.circlingSinkMs;
-  const usable = base >= MIN_USABLE_CLIMB_MS && s.blhAgl > 0;
+  const usable = base >= MIN_USABLE_CLIMB_MS && s.blhAgl >= MIN_BAND_M;
   return { sample: s, base, usable, reason: usable ? 'ok' : 'weak' };
 }
 
@@ -257,8 +257,10 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
   let outsideStart: number | null = null;
   let cur: { lat: number; lon: number; tStart: number; baseAlt: number } | null = null;
 
+  let searchUntil = 0;
   const startClimb = () => {
     cur = { lat, lon, tStart: t, baseAlt: z };
+    searchUntil = t + g.searchS * 1000;
     if (path[path.length - 1].t !== t) push('glide');
     mode = 'climb';
     windowFlag = false;
@@ -320,11 +322,13 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       const e = evalThermal(ctx, lat, lon, t);
       const cap = ceilingAt(ctx, lat, lon, e.sample, ground);
       if (z >= cap.alt - 0.01) { z = Math.min(z, cap.alt); endClimb(cap.by, cap); continue; }
-      const rate = climbRate(e, ground, z);
-      if (!e.usable || rate < leaveThreshold(ctx, e) || rate <= 0) { endClimb('weakening', cap); continue; }
+      // Finding and centring the thermal: drift, no height gain yet.
+      const searching = t < searchUntil && e.usable;
+      const rate = searching ? 0 : climbRate(e, ground, z);
+      if (!searching && (!e.usable || rate < leaveThreshold(ctx, e) || rate <= 0)) { endClimb('weakening', cap); continue; }
       let dt = DT;
       let capped = false;
-      if (z + rate * dt >= cap.alt) { dt = Math.max(0.01, (cap.alt - z) / rate); capped = true; }
+      if (rate > 0 && z + rate * dt >= cap.alt) { dt = Math.max(0.01, (cap.alt - z) / rate); capped = true; }
       const w = env.wind(lat, lon, t, z);
       const np = offsetM({ lat, lon }, w.u * dt, w.v * dt);
       if (env.groundM(np.lat, np.lon) === null) {
@@ -341,7 +345,12 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
         break;
       }
       const ng = groundAt(env, np.lat, np.lon);
-      const nz = capped ? cap.alt : z + rate * dt;
+      let nz = capped ? cap.alt : z + rate * dt;
+      // Drifting up a windward slope: the air rises with the ground, so the
+      // pilot keeps at least their height above it (never past the ceiling).
+      // Without this a slow climb from a launch with rising ground downwind
+      // "landed" a few metres out (Mt Emu, PG2-3, 0 km).
+      if (ng > ground) nz = Math.min(Math.max(nz, ng + (z - ground)), cap.alt);
       if (ng > nz) {
         endClimb('weakening', cap);
         warn.add('terrain', 'Drifted into rising terrain while climbing', { lat, lon });

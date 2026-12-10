@@ -249,5 +249,36 @@ delete) / Share link (`/sites?plan=<shareId>`, works without login) / XCTrack QR
 
 **Known limits / next:** not calibrated against Flight History IGCs (phase 4): distances on
 strong-wind days look generous (e.g. 240+ km from Flowerdale on 8 Dec 2026, mostly drift).
+
+## Calibration (2026-12-10, against ausrasp.com)
+
+Jon asked for a side-by-side with ausrasp.com's Max distance (RASP/WRF, "reasonably
+accurate"). 8 launches × Fri 11 / Sat 12 Dec × 11:00 / 13:00 = 32 pairs, each run 3× on
+both sites: both were exactly repeatable. ausrasp's model (`viewer2/app/flight.js`):
+straight downwind 5-min march, ground speed = (MacCready XC airspeed × 0.75 + RASP
+BL-average wind) × band efficiency × wind gate; climb = W* − 1.1; usable while climb ≥
+0.25 and working band (hglider − terrain) ≥ 300 m; stops when lift ends (no final glide).
+
+**Before:** ours (PG4-5, best of 19 headings) averaged 226 km vs their 114; geometric ratio
+2.03; 5/32 within ×1.5; 39 km/h average. Causes: climb 2 × W* × 70% − 1.1 (≈ 70% stronger
+than theirs); every thermal found and centred instantly, so glides ran at ~50 km/h ground
+speed (full-MacCready + tailwind); climbs to ~90% of the BL; plus a PG2-3 bug (Mt Emu 0 km:
+a slow climb drifting up a windward slope "landed").
+
+**Changes (DECISION-028):** `CORE_FACTOR` 2.0 → 1.45 (PG4-5 climb ≈ W* − 1.1);
+`MIN_BAND_M` 300 (BL must be ≥ 300 m to use); `TAPER_SHARE` 0.2 → 0.3; per-level `searchS`
+(PG2-3 120 s, PG4-5/HG 90 s) of drifting with no gain at each thermal, which also lowers
+the MacCready speed; climbs drifting up rising ground keep their height above it.
+Tried and dropped: taper 0.4 (shallow morning BLs then failed: 5–29 km from 11:00); BL-
+average wind instead of wind at height (didn't reduce speed; raised distances).
+
+**After:** PG4-5 averages 167 km (geometric ratio 1.51, 16/32 within ×1.5, 32 km/h, none
+under half); PG2-3 averages 120 km (ratio 1.05). What remains is mostly not physics: ECMWF
+keeps W* ~1.8 at 18:00 where RASP drops to ~1 (later end of day), ours includes the final
+glide, and ours shows the best of 19 headings (ours straight downwind: 96 km vs their 114).
+ausrasp is not ground truth either: the next check is Flight History IGCs.
+
+Re-run: `npx tsx scripts/planner/calibrate.ts <overlay.json> scripts/planner/ausrasp-2026-12-11.json [pg45|pg23]`
+(save `/api/weather/thermal-overlay` while it still covers the reference dates).
 No towns (1,000 ft AGL rule), no landability data, no drag-to-edit turnpoints or snap-to-site
 names yet, no GPX/KML export.

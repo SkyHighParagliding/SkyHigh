@@ -68,10 +68,14 @@ export interface PlannerEnvStats {
   ms: number;
 }
 
-export async function buildPlannerEnv(req: PlannerRequest): Promise<{ env: PlannerEnv; dataNote: string; stats: PlannerEnvStats }> {
+export async function buildPlannerEnv(
+  req: PlannerRequest,
+  /** Calibration only (scripts/planner/calibrate.ts): use this saved overlay instead of the DB cache. */
+  override?: { overlay: ThermalOverlay; fetchedAt: number },
+): Promise<{ env: PlannerEnv; dataNote: string; stats: PlannerEnvStats }> {
   const started = Date.now();
-  const grid = await getCachedThermalGrid();
-  const overlay = grid ? extractThermalGrid(grid) : null;
+  const grid = override ? { fetchedAt: override.fetchedAt } : await getCachedThermalGrid();
+  const overlay = override ? override.overlay : grid ? extractThermalGrid(grid as NonNullable<Awaited<ReturnType<typeof getCachedThermalGrid>>>) : null;
   if (!grid || !overlay) throw new PlannerDataError("Thermal forecast isn't available right now. Try again in a minute.");
   const tgrid = absoluteGrid(overlay);
   const tFirst = Date.parse(tgrid.times[0]);

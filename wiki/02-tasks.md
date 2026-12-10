@@ -607,6 +607,15 @@ sounding is at `SkewTChart.tsx`; meteogram at `SiteMeteogramChart.tsx`. See also
 
 ---
 
+### TASK-045: Recalibrate the flight planner against ausrasp
+- **Status:** ✅ DONE 2026-12-10. Verified locally with `scripts/planner/calibrate.ts` on the production thermal overlay (32 pairs, PG4-5 and PG2-3); planner tests pass. **After deploy:** spot-check one launch on the live planner.
+- **Prerequisites:** None
+- **Estimated effort:** M
+- **Description:** DECISION-028. Side-by-side with ausrasp.com in Chrome (32 pairs, ×3 each, both repeatable), causes found, engine constants recalibrated, Mt Emu PG2-3 0 km bug fixed, calibration script + reference data committed.
+- **Acceptance criteria:** PG4-5 average within ~1.5× of ausrasp with no run under half; PG2-3 close to ausrasp; no launch gives 0 km on a usable day.
+
+---
+
 **Task Summary:**
 - **Completed:** Phases 0, 1, 2, 3, 6, 7, 9, 10, 11 (TERRAIN-001–003) + Tasks 026, 027, 035, 036 from Phase 4/5 + Review A–E, G
 - **Partial (1):** Task 029 (env var loaded, no setup script yet)

@@ -1021,3 +1021,16 @@ Last updated: 2026-10-08
 **Rationale:** The balloons are 385 km apart with the Divide between; interpolating them to valley sites like Bright would likely be worse than the model. Shown honestly as "observed at Laverton, 10:15am, 232 km away", plus a model check (ECMWF ifs025 − balloon at 925/850/700/500 hPa) with a plain-English verdict on the 850–700 hPa band, pilots can judge the forecast. Stored history lets us later decide whether to apply a correction to nearby sites.  
 **Reversibility:** Easy: one table, one hourly job, one optional overlay.  
 **Confirms:** SkewT skew fix (`f461902`) — the chart is a true skew-T, so the overlay reads correctly.
+
+## DECISION-028: Flight Planner Recalibrated Against ausrasp
+**Date:** 2026-12-10  
+**Context:** Side-by-side with ausrasp.com Max distance (32 launch/day/time pairs, all repeatable): our planner gave ~2× their distance (226 vs 114 km average, 39 km/h average speed).  
+**Options considered:**  
+- A: Copy ausrasp's model (downwind march, BL-average wind, 0.75 discount): matches them, loses our terrain, airspace, routes and sawtooth profile.
+- B: Keep our simulation, recalibrate the assumptions that were optimistic: climb strength, thermal finding, usable band and top.
+- C: Leave as is.
+
+**Chosen:** B. `CORE_FACTOR` 1.45, `MIN_BAND_M` 300, `TAPER_SHARE` 0.3, `searchS` per level, and climbs keep height above rising ground (fixes Mt Emu PG2-3 = 0 km).  
+**Rationale:** Each change has a physical reason and moved results toward ausrasp without cloning it. PG4-5 now 167 km average (ratio 1.51, 16/32 within ×1.5, 32 km/h); PG2-3 120 km. The remaining gap is data (ECMWF vs RASP late-day W*), the final glide, and best-of-19 headings. Details: wiki/future/flight-planner-plan.md "Calibration".  
+**Reversibility:** Easy: constants in `shared/planner/gliders.ts` / `engine.ts`; `scripts/planner/calibrate.ts` re-measures.  
+**Confirms:** DECISION-026 (server-side engine) — the same engine, retuned.
