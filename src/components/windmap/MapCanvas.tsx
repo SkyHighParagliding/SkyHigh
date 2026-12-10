@@ -20,7 +20,8 @@ import type { StationBox } from './stationMarkerRenderer';
 
 // Bumped from 200 to hold several radar frames (each ~a dozen tiles) alongside
 // the basemap + label tiles during a radar loop without thrashing the FIFO.
-const TILE_CACHE_MAX = 400;
+// 600: high-DPI satellite draws four next-zoom tiles per on-screen tile.
+const TILE_CACHE_MAX = 600;
 
 type TileResult = ReturnType<ReturnType<typeof d3tile>>;
 
@@ -575,9 +576,31 @@ export const MapCanvas = memo(function MapCanvas({
         let img: HTMLImageElement | null;
         let sx = 0, sy = 0, sw = 256;
         if (satellite) {
+          // Satellite is drawn here and kept out of the multiply re-pass below:
+          // multiplying a photo by itself squares its brightness (dark forest goes
+          // black) and double-darkens the 1 px tile overlaps into a visible grid.
+          // Tiles overlap by 1 px: on dark imagery the sub-pixel gaps between
+          // tiles would show the light canvas background as thin lines.
           const a = ancestorTile(d[2], d[0], d[1], SATELLITE_MAX_Z);
-          img = loadTile(`S${a.az}/${a.ax}/${a.ay}`, esriTileUrl(ESRI_WORLD_IMAGERY_URL, a.az, a.ax, a.ay));
-          sx = a.sx; sy = a.sy; sw = a.sub;
+          const pimg = loadTile(`S${a.az}/${a.ax}/${a.ay}`, esriTileUrl(ESRI_WORLD_IMAGERY_URL, a.az, a.ax, a.ay));
+          if (pimg && pimg.complete && pimg.naturalWidth > 0) {
+            const k = pimg.naturalWidth / 256;
+            ctx.drawImage(pimg, a.sx * k, a.sy * k, a.sub * k, a.sub * k, x, y, tiles.scale + 1, tiles.scale + 1);
+          }
+          // High-DPI screens: overlay the four next-zoom tiles so each photo pixel
+          // isn't stretched 2-3x (Esri has no @2x imagery). The tile above stays
+          // underneath as the fallback while they load.
+          if (dpr > 1 && d[2] < SATELLITE_MAX_Z) {
+            const z1 = d[2] + 1, half = tiles.scale / 2;
+            for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) {
+              const cx = d[0] * 2 + i, cy = d[1] * 2 + j;
+              const cimg = loadTile(`S${z1}/${cx}/${cy}`, esriTileUrl(ESRI_WORLD_IMAGERY_URL, z1, cx, cy));
+              if (cimg && cimg.complete && cimg.naturalWidth > 0) {
+                ctx.drawImage(cimg, x + i * half, y + j * half, half + 1, half + 1);
+              }
+            }
+          }
+          continue;
         } else if (topo) {
           const a = ancestorTile(d[2], d[0], d[1], OPENTOPOMAP_MAX_Z);
           img = loadTile(`T${a.az}/${a.ax}/${a.ay}`, topoTileUrl(a.az, a.ax, a.ay));
@@ -588,9 +611,7 @@ export const MapCanvas = memo(function MapCanvas({
         }
         if (img && img.complete && img.naturalWidth > 0) {
           const k = img.naturalWidth / 256; // CARTO @2x tiles are 512 px
-          // Satellite tiles overlap by 1 px: on dark imagery the sub-pixel gaps
-          // between tiles would show the light canvas background as thin lines.
-          const t = { img, sx: sx * k, sy: sy * k, sw: sw * k, x, y, s: tiles.scale + (satellite ? 1 : 0) };
+          const t = { img, sx: sx * k, sy: sy * k, sw: sw * k, x, y, s: tiles.scale };
           ctx.drawImage(img, t.sx, t.sy, t.sw, t.sw, x, y, t.s, t.s);
           if (basemapIntensity > 0) drawnTiles.push(t);
         }
