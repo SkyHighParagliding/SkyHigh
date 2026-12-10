@@ -122,7 +122,7 @@ export interface ProfileSample {
 }
 
 export type WarningKind =
-  | 'pg-limit-25nm'      // goes beyond 25 nm from launch (PG2-3 hard warning, PG4-5 approval note, HG info)
+  | 'pg-limit-25nm'      // goes beyond 25 nm from launch (PG2-3 hard warning, HG info; none for PG4-5)
   | 'airspace'           // a climb was capped by airspace
   | 'no-fly'             // path/leg enters a no-fly area
   | 'water'              // landing (or long glide) over water

@@ -134,17 +134,29 @@ turnpoint/leg goes outside it.
 
 **The limit is 25 nautical miles (≈ 46 km) from the place the pilot launched**, a
 straight-line radius. It applies to PG2 ("Operations being limited to within 25
-nautical miles of the place at which the pilot launched") and PG3 (same wording);
-**PG4 also, unless a PG5 Safety Officer approves the flight path beforehand**; PG5 has
-no limit. So:
+nautical miles of the place at which the pilot launched") and PG3 (same wording).
+**PG4 and PG5 have no limit**: passing the cross-country exam for PG4 permits flights
+beyond 25 nm (Jon, 2026-12-10). So:
 - PG2-3: 25 nm circle + hard warning outside it.
-- PG4-5: show the 25 nm circle; outside it, note "PG4: needs prior PG5 Safety Officer
-  approval of the flight path".
+- PG4-5: no circle, no warning.
+- HG: circle + information note (unchanged).
+
+**Corrected 2026-12-10:** this section first said PG4 also needed prior PG5 Safety
+Officer approval beyond 25 nm, from the 2016 copy below. Jon: wrong; removed.
+Current rule, SAFA Operations Manual V3.0 (4 Jun 2025) §6.2.9 *Cross Country (XC)
+Operations* (103 MOS 5.19): no pilot beyond 25 nm of the initial launch point unless
+(1) they hold a **Cross Country endorsement** for the aircraft type, or (2) it is a
+training flight approved in advance by a SAFA SSO, Level 2 FI or CFI. Per-level detail
+is in the Qualifications Manual (not checked). §6.2 also requires a serviceable GPS (or
+equivalent) beyond 25 nm. So the limit lifts with the XC endorsement (the XC exam,
+"Cross Country (HG/PG) – Navigation and Understanding Airspace", then the endorsement
+application), which Jon says PG4 requires.
 
 Source: a club copy of the SAFA Operations Manual privileges (as at 14 Oct 2016),
 https://npc.tidyhq.com/public/pages/beginner-student--pg1--advanced-pg5 . Jon's PG4
 notes (`Ai Coding Projects\SafaTraining`) agree on 25 nm from launch (compass needed
-beyond it, Ops Manual 6.2). **Confirmed correct by Jon, 2026-12-07.**
+beyond it, Ops Manual 6.2). The 25 nm PG2-3 limit was confirmed by Jon on 2026-12-07;
+the 2016 copy's PG4 wording is out of date (see the correction above).
 
 ## Planned route (Jon, 2026-12-07)
 

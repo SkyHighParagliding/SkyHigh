@@ -1032,7 +1032,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   } : null;
   plannerDrawRef.current = planner.active ? (c: MapRenderContext) => drawPlanner(c, {
     result: planner.result, draftTurnpoints: planner.turnpoints, launch: planner.launch,
-    mode: planner.mode, level: planner.level, hover: planner.scrub, closesLoop: planner.closesLoop,
+    mode: planner.mode, level: planner.level, aircraft: planner.aircraft, hover: planner.scrub, closesLoop: planner.closesLoop,
     use24h, placing: planner.placing,
   }) : null;
   // Profile scrub: marker on the map, and the map's forecast time follows (hourly).

@@ -216,10 +216,12 @@ test('7: no usable thermals ⇒ warning and a single glide', () => {
 });
 
 // ── (8) 25 nm warnings ───────────────────────────────────────────────────────
-test('8: 25 nm warning text by level', () => {
+test('8: 25 nm warning text by level (none for PG4-5)', () => {
+  const pg45 = simulatePlan(env1, req({ level: 'pg45' }));
+  assert.ok(pg45.best.straightDist > PG_LIMIT_M);
+  assert.ok(!pg45.warnings.some(x => x.kind === 'pg-limit-25nm'), 'no 25 nm warning for PG4-5');
   const cases = [
     [{ level: 'pg23' }, 'Beyond 25 nm from launch: not allowed for PG2-3 pilots'],
-    [{ level: 'pg45' }, 'Beyond 25 nm from launch: PG4 needs prior PG5 Safety Officer approval of the flight path'],
     [{ aircraft: 'hg', level: 'hg' }, 'Goes beyond 25 nm from launch'],
   ];
   for (const [extra, text] of cases) {

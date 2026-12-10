@@ -660,15 +660,19 @@ function stripForFan(run: FlightRun): FlightRun {
 
 // ─── 25 nm rule ──────────────────────────────────────────────────────────────
 
-const PG_LIMIT_TEXT: Record<PilotLevel, string> = {
+// PG2-3 may not fly beyond 25 nm from launch. PG4-5 may (the PG4 cross-country
+// exam permits it; Jon, 2026-12-10), so there is no check for them.
+const PG_LIMIT_TEXT: Record<PilotLevel, string | null> = {
   pg23: 'Beyond 25 nm from launch: not allowed for PG2-3 pilots',
-  pg45: 'Beyond 25 nm from launch: PG4 needs prior PG5 Safety Officer approval of the flight path',
+  pg45: null,
   hg: 'Goes beyond 25 nm from launch',
 };
 
 function check25nm(ctx: Ctx, pts: LatLon[], warn: Warnings) {
+  const text = PG_LIMIT_TEXT[ctx.level];
+  if (!text) return;
   const far = pts.find(p => distanceM(ctx.launch, p) > PG_LIMIT_M);
-  if (far) warn.add('pg-limit-25nm', PG_LIMIT_TEXT[ctx.level], far);
+  if (far) warn.add('pg-limit-25nm', text, far);
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
@@ -694,7 +698,7 @@ function assumptions(ctx: Ctx): Record<string, string | number> {
     airspaceBuffer: '200 ft',
     maxAltitude: '10,000 ft AMSL',
     cloudRule: '1,000 ft below cu base above 3,000 ft AMSL and 1,000 ft AGL, else just below base',
-    pgLimit: '25 nm from launch (PG2-3 limit, PG4 needs PG5 SO approval)',
+    pgLimit: '25 nm from launch for PG2-3; no limit for PG4-5',
   };
 }
 
