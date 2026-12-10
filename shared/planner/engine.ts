@@ -37,6 +37,42 @@ const TAPER_SHARE = 0.3;            // climb tapers to 0 over the top 30% of the
 const SAME_POINT_M = 50;
 const KMH = 1 / 3.6;
 
+// ─── Thermal variation (2026-12-10, Jon: "some smaller climbs and some larger climbs") ──
+// Real thermals are not evenly spaced or equally strong. Each simulated flight
+// draws them from a seeded random sequence, so the same request always gives the
+// same answer, and the plan is the typical (median) of several such "days".
+const STRENGTH_SPREAD = 0.4;        // each thermal climbs 0.6–1.4 × the forecast climb (triangular, mean 1)
+const GAP_MIN = 0.25, GAP_MAX = 3;  // gap to the next thermal: 0.25–3 × the usual spacing (mean ≈ 1)
+const GAP_REACH = 0.6;             // a long gap is at most this share of the glide to landing-decision height
+const RANK_SEEDS = 3;               // max mode: days flown per heading to rank the headings
+const FINAL_SEEDS = 9;              // days flown on each finalist heading (or the route) for the typical + range
+const FINAL_HEADINGS = 3;           // max mode: best-ranked headings flown on FINAL_SEEDS days
+/** Above this share of the BL (and over 2 × landing-decision height, fully at 4 ×) the pilot starts passing up weak thermals… */
+const PICKY_FROM = 0.35;
+/** …and from this share on, wants a thermal at least PICKY_SHARE × the expected climb. */
+const PICKY_FULL = 0.8;
+const PICKY_SHARE = 0.8;
+
+/** Deterministic random numbers in [0, 1) (mulberry32). */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Seed from the request, heading and day number, so one request always flies the same days. */
+function seedFor(req: PlannerRequest, heading: number, day: number): number {
+  const s = `${req.launch.lat.toFixed(5)},${req.launch.lon.toFixed(5)},${req.startTime},${req.aircraft},${req.level},${Math.round(heading)},${day}`;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
 type CappedBy = ThermalUse['cappedBy'];
 
 // ─── Glider polar ────────────────────────────────────────────────────────────
@@ -89,14 +125,16 @@ interface ThermalEval {
   reason: 'ok' | 'outside' | 'water' | 'rain' | 'weak';
 }
 
-function evalThermal(ctx: Ctx, lat: number, lon: number, t: number): ThermalEval {
+function evalThermal(ctx: Ctx, lat: number, lon: number, t: number, strength = 1): ThermalEval {
   const s = ctx.env.thermal(lat, lon, t);
   if (!s) return { sample: null, base: 0, usable: false, reason: 'outside' };
   if (waterAt(ctx.env, lat, lon)) return { sample: s, base: 0, usable: false, reason: 'water' };
   if ((s.precip ?? 0) >= 1) return { sample: s, base: 0, usable: false, reason: 'rain' };
   const w = s.wstar * ((s.cloudLow ?? 0) >= 80 ? 0.5 : 1);
-  const base = CORE_FACTOR * w * ctx.g.climbShare - ctx.g.circlingSinkMs;
-  const usable = base >= MIN_USABLE_CLIMB_MS && s.blhAgl >= MIN_BAND_M;
+  const forecast = CORE_FACTOR * w * ctx.g.climbShare - ctx.g.circlingSinkMs;
+  // Usable where the forecast says thermals work; this thermal climbs at `strength` × that.
+  const usable = forecast >= MIN_USABLE_CLIMB_MS && s.blhAgl >= MIN_BAND_M;
+  const base = forecast * strength;
   return { sample: s, base, usable, reason: usable ? 'ok' : 'weak' };
 }
 
@@ -163,6 +201,8 @@ function speedToFly(polar: Polar, brg: number, w: { u: number; v: number }, mc: 
 interface FlyOpts {
   heading?: number;          // max mode: constant course bearing
   tps?: NamedTp[];           // route mode
+  /** Seed for this flight's thermal variation; omitted = every thermal exactly as forecast, evenly spaced. */
+  seed?: number;
 }
 
 interface FlyOut {
@@ -177,6 +217,21 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
   const { env, req, g, polar } = ctx;
   const warn = new Warnings();
   const t0 = req.startTime;
+  const rand = opts.seed == null ? null : rng(opts.seed);
+  /** Strength of the next thermal relative to the forecast. */
+  const drawStrength = () => rand ? 1 + STRENGTH_SPREAD * (rand() + rand() - 1) : 1;
+  /** Gap to the next thermal relative to the usual spacing (exponential, clipped). */
+  // Distance to the next thermal, m: `spacing` × a random gap. A long gap only
+  // when the pilot has the height for it: never beyond GAP_REACH of their glide
+  // to the landing-decision height (low down they search close by instead).
+  const stillLd = (g.polar[1].speedKmh * KMH) / (g.polar[1].sinkMs + AIRMASS_SINK_MS);
+  const drawGap = (spacing: number) => {
+    if (!rand) return spacing;
+    const reach = GAP_REACH * Math.max(0, z - ground - g.landDecisionAgl) * stillLd;
+    const gap = spacing * Math.max(GAP_MIN, Math.min(GAP_MAX, -Math.log(1 - rand())));
+    return Math.max(GAP_MIN * spacing, Math.min(gap, Math.max(spacing, reach)));
+  };
+  let strength = drawStrength();
   let lat = ctx.launch.lat, lon = ctx.launch.lon, t = t0;
   let ground = groundAt(env, lat, lon);
   let z = ground;
@@ -285,7 +340,8 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
     }
     cur = null;
     mode = 'glide';
-    nextCand = dist + spacingM(env.thermal(lat, lon, t));
+    nextCand = dist + drawGap(spacingM(env.thermal(lat, lon, t)));
+    strength = drawStrength();
   };
   /** Could this (failed) spot have worked earlier in the day? */
   const usableEarlier = (la: number, lo: number): boolean => {
@@ -302,13 +358,14 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
 
   // Launch: work launch lift first.
   if (!done) {
+    // Launch lift is forecast strength (ridge/launch thermals are found, not drawn).
     const e = evalThermal(ctx, lat, lon, t);
-    if (climbableHere(e)) startClimb();
+    if (climbableHere(e)) { strength = 1; startClimb(); }
     else {
       warn.add('no-thermals', e.reason === 'outside'
         ? 'No thermal forecast at the launch point'
         : 'No usable thermals at launch at this time: glide only', { lat, lon });
-      nextCand = spacingM(e.sample);
+      nextCand = drawGap(spacingM(e.sample));
     }
   }
 
@@ -319,7 +376,7 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
     if (t - t0 >= MAX_FLIGHT_S * 1000) { land('max-time'); break; }
 
     if (mode === 'climb') {
-      const e = evalThermal(ctx, lat, lon, t);
+      const e = evalThermal(ctx, lat, lon, t, strength);
       const cap = ceilingAt(ctx, lat, lon, e.sample, ground);
       if (z >= cap.alt - 0.01) { z = Math.min(z, cap.alt); endClimb(cap.by, cap); continue; }
       // Finding and centring the thermal: drift, no height gain yet.
@@ -369,8 +426,18 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
     const brg = courseBrg();
 
     if (mode === 'glide' && dist >= nextCand) {
-      const e = evalThermal(ctx, lat, lon, t);
-      if (climbableHere(e) && z - ground >= g.minThermalAgl) { startClimb(); continue; }
+      const e = evalThermal(ctx, lat, lon, t, strength);
+      // The pilot's choice: low down take anything that works; high up pass up a
+      // thermal much weaker than expected and keep gliding to find a better one.
+      const hf = e.sample && e.sample.blhAgl > 0 ? (z - ground) / e.sample.blhAgl : 0;
+      const agl = z - ground;
+      const picky = Math.max(0, Math.min(1, (hf - PICKY_FROM) / (PICKY_FULL - PICKY_FROM)))
+        * Math.max(0, Math.min(1, (agl - 2 * g.landDecisionAgl) / (2 * g.landDecisionAgl)));
+      const passUp = e.usable && picky > 0 && e.base < PICKY_SHARE * picky * expectedClimb();
+      if (!passUp && climbableHere(e) && z - ground >= g.minThermalAgl) { startClimb(); continue; }
+      strength = drawStrength();
+      if (passUp) { nextCand = dist + drawGap(spacingM(e.sample)); }
+      else {
       if (!e.usable) {
         if (e.reason === 'outside' && !env.thermal(lat, lon, t0)) {
           outsideFlag = true;
@@ -382,7 +449,8 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
           if (e.reason !== 'water' && usableEarlier(lat, lon)) windowFlag = true;
         }
       }
-      nextCand = dist + spacingM(e.sample) / 2;
+      nextCand = dist + drawGap(spacingM(e.sample) / 2);
+      }
     }
 
     const w = env.wind(lat, lon, t, z);
@@ -568,7 +636,10 @@ function assumptions(ctx: Ctx): Record<string, string | number> {
     landDecision: `${g.landDecisionAgl} m AGL with no thermal in reach`,
     minThermalAgl: `${g.minThermalAgl} m AGL`,
     terrainClearance: `${g.terrainClearance} m`,
-    thermalSpacing: `${SPACING_FACTOR} × boundary-layer depth (${SPACING_MIN_M / 1000}–${SPACING_MAX_M / 1000} km)`,
+    thermalSpacing: `on average ${SPACING_FACTOR} × boundary-layer depth (${SPACING_MIN_M / 1000}–${SPACING_MAX_M / 1000} km); each gap random, ${GAP_MIN}–${GAP_MAX} × that`,
+    thermalStrength: `each thermal climbs at a random ${1 - STRENGTH_SPREAD}–${1 + STRENGTH_SPREAD} × the forecast climb`,
+    thermalChoice: `low down any usable thermal; high up, skip one under ${PICKY_SHARE * 100}% of the expected climb`,
+    thermalSearch: `${g.searchS} s to find and centre each thermal`,
     airmassSink: `${AIRMASS_SINK_MS} m/s`,
     airspaceBuffer: '200 ft',
     maxAltitude: '10,000 ft AMSL',
@@ -595,10 +666,22 @@ function maxMode(ctx: Ctx): PlannerResult {
     const down = bearingOfVector(w.u, w.v);
     for (let o = -90; o <= 90; o += 10) headings.push(normDeg(down + o));
   }
-  const outs = headings.map(h => fly(ctx, { heading: h }));
-  let bi = 0;
-  outs.forEach((o, i) => { if (o.run.straightDist > outs[bi].run.straightDist) bi = i; });
-  const best = outs[bi];
+  // Each heading is flown on a few different "days" of thermals; its typical
+  // (median) flight ranks it and draws the fan.
+  const dist = (o: FlyOut) => o.run.straightDist;
+  const outs = headings.map(h => medianOf(
+    Array.from({ length: RANK_SEEDS }, (_, d) => fly(ctx, { heading: h, seed: seedFor(req, h, d) })), dist).mid);
+  // The top few headings get more days; the best typical flight wins.
+  const top = outs.map((o, i) => i).sort((a, b) => dist(outs[b]) - dist(outs[a])).slice(0, FINAL_HEADINGS);
+  let m: ReturnType<typeof medianOf> | null = null;
+  let bi = top[0];
+  for (const i of top) {
+    const h = headings[i];
+    const mi = medianOf(Array.from({ length: FINAL_SEEDS }, (_, d) => fly(ctx, { heading: h, seed: seedFor(req, h, d) })), dist);
+    outs[i] = mi.mid;
+    if (!m || dist(mi.mid) > dist(m.mid)) { m = mi; bi = i; }
+  }
+  const best = m!.mid;
   check25nm(ctx, best.run.path, best.warnings);
   const reach: LatLon[] = outs.map(o => ({ lat: o.run.landing.lat, lon: o.run.landing.lon }));
   return {
@@ -606,9 +689,21 @@ function maxMode(ctx: Ctx): PlannerResult {
     best: best.run,
     fan: outs.map(o => stripForFan(o.run)),
     reach: allRound ? reach : [{ ...ctx.launch }, ...reach],
+    spread: { lowM: dist(m!.low), highM: dist(m!.high), days: FINAL_SEEDS },
     warnings: best.warnings.list(),
-    assumptions: { ...assumptions(ctx), fan: allRound ? '36 headings all round (light wind)' : '19 headings, downwind ±90°' },
+    assumptions: {
+      ...assumptions(ctx),
+      fan: allRound ? '36 headings all round (light wind)' : '19 headings, downwind ±90°',
+      days: `each heading flown on ${RANK_SEEDS} different thermal "days"; the best ${FINAL_HEADINGS} on ${FINAL_SEEDS}. Shown: the typical (median) flight; range = 2nd shortest to 2nd longest`,
+    },
   };
+}
+
+/** Sort by key: the median, and the 2nd lowest / 2nd highest (or the extremes when there are fewer than 5). */
+function medianOf(outs: FlyOut[], key: (o: FlyOut) => number): { mid: FlyOut; low: FlyOut; high: FlyOut } {
+  const s = outs.slice().sort((a, b) => key(a) - key(b));
+  const k = s.length >= 5 ? 1 : 0;
+  return { mid: s[Math.floor(s.length / 2)], low: s[k], high: s[s.length - 1 - k] };
 }
 
 function routeMode(ctx: Ctx): PlannerResult {
@@ -627,7 +722,16 @@ function routeMode(ctx: Ctx): PlannerResult {
     return { ...res, fan: undefined, reach: undefined, turnpoints: [] };
   }
 
-  const fwd = fly(ctx, { tps: fwdTps });
+  // Fly the route on several "days" of thermals; show the typical one
+  // (ranked by turnpoints reached, then goal time or distance flown).
+  const routeKey = (o: FlyOut) => {
+    const reached = o.tpResults!.filter(r => r.status === 'reached').length;
+    return reached * 1e9 + (o.run.endReason === 'goal' ? 1e8 - o.run.durationS : o.run.pathDist);
+  };
+  const days = Array.from({ length: FINAL_SEEDS }, (_, d) => fly(ctx, { tps: fwdTps, seed: seedFor(req, 0, d) }));
+  const m = medianOf(days, routeKey);
+  const fwd = m.mid;
+  const goals = days.filter(o => o.run.endReason === 'goal').length;
   const tpResults = fwd.tpResults!;
   const runEnd = fwd.run.landing.t;
   for (const r of tpResults) {
@@ -640,7 +744,8 @@ function routeMode(ctx: Ctx): PlannerResult {
 
   let reverse: PlannerResult['reverse'];
   if (closes && inner.length > 0) {
-    const rev = fly(ctx, { tps: [...inner.slice().reverse(), goalTp] });
+    const rev = medianOf(Array.from({ length: FINAL_SEEDS }, (_, d) =>
+      fly(ctx, { tps: [...inner.slice().reverse(), goalTp], seed: seedFor(req, 1, d) })), routeKey).mid;
     reverse = {
       completed: rev.run.endReason === 'goal',
       durationS: rev.run.durationS,
@@ -655,8 +760,13 @@ function routeMode(ctx: Ctx): PlannerResult {
     turnpoints: tpResults,
     reverse,
     score: scoreRoute(ctx.launch, inner, closes),
+    spread: { lowM: m.low.run.pathDist, highM: m.high.run.pathDist, days: FINAL_SEEDS, goals },
     warnings: fwd.warnings.list(),
-    assumptions: { ...assumptions(ctx), turnpointRadius: `${DEFAULT_TP_RADIUS_M} m default` },
+    assumptions: {
+      ...assumptions(ctx),
+      turnpointRadius: `${DEFAULT_TP_RADIUS_M} m default`,
+      days: `route flown on ${FINAL_SEEDS} different thermal "days"; shown: the typical one`,
+    },
   };
 }
 

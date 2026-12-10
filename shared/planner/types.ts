@@ -196,6 +196,13 @@ export interface PlannerResult {
   /** Route mode, closed loops: the same route flown the other way round. */
   reverse?: { completed: boolean; durationS: number; straightDist: number; pathDist: number; endReason: EndReason };
   score?: RouteScore;
+  /**
+   * Thermals vary (random spacing and strength, seeded by the request), so the
+   * plan is flown on several "days" and `best` is the typical one. lowM/highM:
+   * 2nd shortest / 2nd longest (max mode: straight distance; route: distance flown).
+   * Route mode: goals = days that completed the route.
+   */
+  spread?: { lowM: number; highM: number; days: number; goals?: number };
   warnings: PlanWarning[];
   /** Settings used (so the UI can show its assumptions). */
   assumptions: Record<string, string | number>;

@@ -1034,3 +1034,16 @@ Last updated: 2026-10-08
 **Rationale:** Each change has a physical reason and moved results toward ausrasp without cloning it. PG4-5 now 167 km average (ratio 1.51, 16/32 within ×1.5, 32 km/h); PG2-3 120 km. The remaining gap is data (ECMWF vs RASP late-day W*), the final glide, and best-of-19 headings. Details: wiki/future/flight-planner-plan.md "Calibration".  
 **Reversibility:** Easy: constants in `shared/planner/gliders.ts` / `engine.ts`; `scripts/planner/calibrate.ts` re-measures.  
 **Confirms:** DECISION-026 (server-side engine) — the same engine, retuned.
+
+## DECISION-029: Planner Thermals Vary (Seeded), Plan = Typical of Several Days
+**Date:** 2026-12-10  
+**Context:** Jon: real flights don't show an even sawtooth; some climbs are small and some big. The engine placed thermals at a fixed 2 × BL spacing with forecast strength, so every climb looked the same and the plan was a best case.  
+**Options considered:**  
+- A: Unseeded randomness: each request gives a different answer; plans can't be compared or shared.
+- B: Seeded randomness, one flight: uneven, repeatable, but one lucky or unlucky draw decides the answer.
+- C: Seeded randomness, several "days", show the typical (median) with a range.
+
+**Chosen:** C. Random gaps (capped by the pilot's glide reach), climb 0.6–1.4 × forecast, high pilots skip weak thermals; 3 days per heading, 9 days on the best 3 headings; routes 9 days.  
+**Rationale:** Uneven climbs like real flights, an honest range instead of one exact number, still repeatable. Agreement with ausrasp improved (19/32 within ×1.5, from 16). Cost ~85 flights / ~1.5 s per plan, well under the 20 s limit.  
+**Reversibility:** Easy: omitting `seed` in `fly()` gives the old even flight; constants at the top of `shared/planner/engine.ts`.  
+**Confirms:** DECISION-028 (calibration), re-checked with `scripts/planner/calibrate.ts`.

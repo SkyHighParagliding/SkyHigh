@@ -616,6 +616,15 @@ sounding is at `SkewTChart.tsx`; meteogram at `SiteMeteogramChart.tsx`. See also
 
 ---
 
+### TASK-046: Uneven thermals in the flight planner
+- **Status:** ✅ DONE 2026-12-10. Engine test 9 (varies, repeatable, range brackets the typical); ausrasp comparison re-run (PG4-5 19/32 within ×1.5); client builds. **After deploy:** check the panel shows "Typical of 9 days · range".
+- **Prerequisites:** TASK-045
+- **Estimated effort:** M
+- **Description:** DECISION-029. Seeded random thermal gaps and strengths, pilot passes up weak thermals when high, plan flown on several days and shown as typical + range; "How it's worked out" text in the panel.
+- **Acceptance criteria:** climbs visibly differ in size; same request gives the same plan; the panel shows a range; agreement with ausrasp no worse than TASK-045.
+
+---
+
 **Task Summary:**
 - **Completed:** Phases 0, 1, 2, 3, 6, 7, 9, 10, 11 (TERRAIN-001–003) + Tasks 026, 027, 035, 036 from Phase 4/5 + Review A–E, G
 - **Partial (1):** Task 029 (env var loaded, no setup script yet)

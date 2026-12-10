@@ -278,6 +278,29 @@ keeps W* ~1.8 at 18:00 where RASP drops to ~1 (later end of day), ours includes 
 glide, and ours shows the best of 19 headings (ours straight downwind: 96 km vs their 114).
 ausrasp is not ground truth either: the next check is Flight History IGCs.
 
+### Thermal variation (2026-12-10, DECISION-029)
+
+Jon: real flights are not an even sawtooth; there are small and big climbs. Each simulated
+flight now draws its thermals from a seeded random sequence (seed = launch, start time,
+aircraft, level, heading, day number), so the same request always gives the same plan:
+- **Gap** to the next thermal: spacing × an exponential draw clipped to 0.25–3, but never
+  more than 60% of the glide down to landing-decision height (low down they search close by).
+- **Strength:** each thermal climbs at 0.6–1.4 × the forecast climb (triangular). Where the
+  forecast says thermals work they stay usable; a weak one may be too weak to take.
+- **Pilot's choice:** above 35% of the BL (and over 2 × landing-decision height) a thermal
+  under 80% of the expected climb is passed up; fully picky from 80% of the BL / 4 × height.
+  Launch lift is not varied.
+- **Several days:** max mode flies each heading on 3 days, the best 3 headings on 9; the
+  shown flight is the typical (median) of the best heading, with the range (2nd shortest to
+  2nd longest) as `PlannerResult.spread`. Routes fly 9 days and show how many completed.
+  ~85 flights a plan, about 1.5 s.
+
+First try (varying W* itself, gaps capped by share of the BL) collapsed to 0.39× ausrasp:
+early shallow-BL flights decked. Varying the achieved climb and capping gaps by real height
+fixed it. **After:** PG4-5 152 km average vs ausrasp 114 (geometric ratio 1.33, **19/32
+within ×1.5**, 1 under half); PG2-3 116 km (ratio 0.88, 19/32 within ×1.5). The panel
+shows "Typical of 9 days · range …" and a plain "How it's worked out" explanation.
+
 Re-run: `npx tsx scripts/planner/calibrate.ts <overlay.json> scripts/planner/ausrasp-2026-12-11.json [pg45|pg23]`
 (save `/api/weather/thermal-overlay` while it still covers the reference dates).
 No towns (1,000 ft AGL rule), no landability data, no drag-to-edit turnpoints or snap-to-site

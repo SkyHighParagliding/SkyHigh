@@ -236,4 +236,19 @@ test('8: 25 nm warning text by level', () => {
   assert.equal(res.turnpoints[0].status, 'not-reached');
 });
 
+test("9: thermals vary (uneven climbs) but the same request gives the same plan", () => {
+  const env = mkEnv();
+  const a = simulatePlan(env, req());
+  const b = simulatePlan(env, req());
+  assert.equal(a.best.straightDist, b.best.straightDist, "repeatable");
+  assert.deepEqual(a.best.thermals.map(t => t.topAlt), b.best.thermals.map(t => t.topAlt));
+  const gains = a.best.thermals.map(t => t.topAlt - t.baseAlt);
+  assert.ok(gains.length >= 4, "several thermals");
+  assert.ok(Math.max(...gains) - Math.min(...gains) > 200, `climbs differ: ${gains.map(Math.round).join(", ")}`);
+  assert.ok(a.spread && a.spread.days >= 5 && a.spread.lowM <= a.best.straightDist && a.best.straightDist <= a.spread.highM, "range brackets the typical flight");
+  // A different start time flies different days.
+  const c = simulatePlan(env, req({ startTime: START + 60e3 }));
+  assert.notDeepEqual(c.best.thermals.map(t => Math.round(t.topAlt - t.baseAlt)), gains.map(Math.round));
+});
+
 console.log(`\nplanner engine: ${passed} tests passed`);

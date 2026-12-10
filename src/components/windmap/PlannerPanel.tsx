@@ -237,6 +237,14 @@ export default function PlannerPanel(p: PlannerPanelProps) {
             {best.endReason !== 'goal' && (
               <div className="mt-0.5 text-[11px] text-white/70">{END_REASON_LABEL[best.endReason]}</div>
             )}
+            {result.spread && (
+              <div className="mt-0.5 text-[11px] text-white/60 tabular-nums" data-planner-spread
+                title="Thermals vary from day to day, so the plan is flown on several days of randomly spaced thermals of different strengths. Shown: the typical day.">
+                {route
+                  ? <>Typical of {result.spread.days} days · completed on {result.spread.goals ?? 0} · {fmtKm(result.spread.lowM)}–{fmtKm(result.spread.highM)} flown</>
+                  : <>Typical of {result.spread.days} days · range {fmtKm(result.spread.lowM)}–{fmtKm(result.spread.highM)}</>}
+              </div>
+            )}
           </div>
 
           {/* ── Warnings ── */}
@@ -317,8 +325,17 @@ export default function PlannerPanel(p: PlannerPanelProps) {
 
           {/* ── Assumptions ── */}
           <details className="mt-1.5 border-t border-white/10 pt-1">
-            <summary className="cursor-pointer text-sky-500 hover:text-sky-400 font-semibold">Assumptions</summary>
-            <ul className="mt-0.5 space-y-0.5">
+            <summary className="cursor-pointer text-sky-500 hover:text-sky-400 font-semibold">How it's worked out</summary>
+            <p className="mt-0.5 leading-snug text-white/80" data-planner-howto>
+              The planner flies a simulated pilot through the forecast: climb in a thermal while drifting with the wind,
+              glide on at the best speed for the expected climb, and repeat until no thermal is in reach.
+              Real thermals are not evenly spaced or equally strong, so each thermal gets a random gap and strength
+              (some weak, some strong). High up, the pilot skips a weak one and glides on for a better one; low down
+              they take what they find and search close by. One flight is just one possible day, so the plan is flown
+              on several days and the typical (middle) one is shown, with the range. The same plan always gives the same answer.
+              Calibrated against ausrasp.com in December 2026.
+            </p>
+            <ul className="mt-1 space-y-0.5">
               {Object.entries(result.assumptions).map(([k, v]) => (
                 <li key={k}><span className="text-white/55">{k}:</span> {v}</li>
               ))}
