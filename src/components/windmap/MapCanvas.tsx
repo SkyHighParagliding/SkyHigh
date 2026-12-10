@@ -30,6 +30,8 @@ type TileResult = ReturnType<ReturnType<typeof d3tile>>;
 // and the map zooms to z20. The place labels are text, so they go a bit further.
 const SATELLITE_MAX_Z = 17;
 const SATELLITE_LABELS_MAX_Z = 19;
+/** Opacity of the Esri roads layer over satellite imagery. */
+const SATELLITE_ROADS_ALPHA = 0.8;
 
 /** Where on an ancestor tile (at most maxZ) an on-screen tile at z/x/y sits, in
  *  256 px tile units. At z <= maxZ this is the tile itself, full size. */
@@ -681,6 +683,10 @@ export const MapCanvas = memo(function MapCanvas({
       // Satellite: Esri roads + road names over the imagery, always (they're what
       // an LZ or a track is read against), above the overlay like the labels.
       if (satellite) {
+        // Faded: Esri's raster roads have fixed, wide lines that otherwise
+        // dominate the imagery (Google-style roads would need our own vector roads).
+        ctx.save();
+        ctx.globalAlpha = SATELLITE_ROADS_ALPHA;
         for (const d of tiles) {
           const a = ancestorTile(d[2], d[0], d[1], SATELLITE_LABELS_MAX_Z);
           const rimg = loadTile(`X${a.az}/${a.ax}/${a.ay}`, esriTileUrl(ESRI_TRANSPORTATION_URL, a.az, a.ax, a.ay));
@@ -690,6 +696,7 @@ export const MapCanvas = memo(function MapCanvas({
             ctx.drawImage(rimg, a.sx, a.sy, a.sub, a.sub, x, y, tiles.scale, tiles.scale);
           }
         }
+        ctx.restore();
       }
 
       // Topo tiles carry their own names, so no separate label pass for them.
