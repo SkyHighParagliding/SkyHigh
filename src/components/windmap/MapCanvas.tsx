@@ -615,7 +615,9 @@ export const MapCanvas = memo(function MapCanvas({
           const k = img.naturalWidth / 256; // CARTO @2x tiles are 512 px
           const t = { img, sx: sx * k, sy: sy * k, sw: sw * k, x, y, s: tiles.scale };
           ctx.drawImage(img, t.sx, t.sy, t.sw, t.sw, x, y, t.s, t.s);
-          if (basemapIntensity > 0) drawnTiles.push(t);
+          // Re-pass is for CARTO's faint lines only: on topo it darkens and
+          // muddies an already high-contrast map (Jon preferred it off, 10 Dec).
+          if (basemapIntensity > 0 && !topo) drawnTiles.push(t);
         }
       }
 
