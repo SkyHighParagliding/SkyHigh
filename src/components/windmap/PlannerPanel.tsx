@@ -333,7 +333,6 @@ export default function PlannerPanel(p: PlannerPanelProps) {
               (some weak, some strong). High up, the pilot skips a weak one and glides on for a better one; low down
               they take what they find and search close by. One flight is just one possible day, so the plan is flown
               on several days and the typical (middle) one is shown, with the range. The same plan always gives the same answer.
-              Calibrated against ausrasp.com in December 2026.
             </p>
             <ul className="mt-1 space-y-0.5">
               {Object.entries(result.assumptions).map(([k, v]) => (
