@@ -21,6 +21,12 @@ writing them here. It runs:
   gated by the **Zone Data Auto-Download** toggle.
 - **Manually** via Admin → Scheduled Tasks → *Zone Data Auto-Download* → **Fetch Now**
   (`POST /api/sites/xc/zones/refresh`).
+- **On every production start** (`startupZoneRefresh` in `server/utils/scheduledJobs.ts`,
+  also gated by the toggle). This folder is not a Railway volume, so each deploy resets
+  these files to the git copy; without the startup download a deploy silently undid any
+  siteguide update (12 Dec 2026). The git copies are only the fallback if siteguide is down.
+
+A download replaces a file only if it parses into at least one feature.
 
 The parsed result is also cached in memory (24 h TTL) and served to the maps via
 `getZoneData()` / `getAirspaceData()`, which fall back to reading these files.

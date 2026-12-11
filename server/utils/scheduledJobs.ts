@@ -365,9 +365,34 @@ async function startupGridCheck() {
   }
 }
 
+/**
+ * Siteguide zones + airspace are downloaded into server/data/, which on Railway
+ * is not a volume: every deploy resets those files to the copy in git, silently
+ * dropping any siteguide update since (lost the Break O'Day NoLZ, 12 Dec 2026).
+ * So production re-downloads on every start. On failure the bundled git copy
+ * stays in use. Dev skips it so restarts don't rewrite tracked files.
+ */
+async function startupZoneRefresh() {
+  if (process.env.NODE_ENV !== "production") return;
+  if ((await getSetting("autoDownloadZoneData", "true")) === "false") {
+    log.info("Zone data: auto-download disabled — using bundled copy");
+    return;
+  }
+  try {
+    const { downloadAllZoneData, invalidateCache } = await import("./siteguideZoneData.js");
+    invalidateCache();
+    const r = await downloadAllZoneData();
+    log.info(`Zone data refreshed on startup: ${r.zones} zones, ${r.airspace} airspace features`);
+  } catch (e: unknown) {
+    log.error(`Zone data startup refresh failed — using bundled copy: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
+
 export async function startScheduledJobs() {
   // On startup: catch up if grid data is stale (server started after scheduled window)
   await startupGridCheck();
+  // Not awaited: a slow siteguide shouldn't hold up the other jobs.
+  void startupZoneRefresh();
 
   // Daily grid pre-fetches, all settings-driven from Admin → Scheduled Tasks and
   // rescheduled the same way (see scheduleDailyFromSettings). Defaults: Fine 5:00,

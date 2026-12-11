@@ -378,26 +378,32 @@ function parseOpenAirToGeoJSON(text: string): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features: filtered };
 }
 
-async function downloadFile(url: string, filePath: string): Promise<string> {
+async function downloadText(url: string): Promise<string> {
   const resp = await fetch(url, {
     headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36" },
     signal: AbortSignal.timeout(30000),
   });
   if (!resp.ok) throw new Error(`HTTP ${resp.status} from ${url}`);
-  const text = await resp.text();
+  return resp.text();
+}
+
+/** Written only after the download has parsed into features, so an error page
+ *  or empty reply never replaces the last good file. */
+function saveFile(filePath: string, text: string) {
   ensureDataDir();
   fs.writeFileSync(filePath, text, "utf-8");
-  return text;
 }
 
 export async function downloadAndParseZones(): Promise<GeoJSON.FeatureCollection> {
   log.info("Downloading Siteguide XCTrack JSON zones...");
-  const text = await downloadFile(XCTRACK_JSON_URL, XCTRACK_FILE);
+  const text = await downloadText(XCTRACK_JSON_URL);
   const raw = JSON.parse(text) as XCTrackZone[] | XCTrackResponse;
   const zones: XCTrackZone[] = Array.isArray(raw)
     ? raw
     : (raw as XCTrackResponse).airspaces || (raw as XCTrackResponse).zones || (raw as XCTrackResponse).data || [];
   const geojson = xcTrackJsonToGeoJSON(zones);
+  if (geojson.features.length === 0) throw new Error("Siteguide zones download had no zones");
+  saveFile(XCTRACK_FILE, text);
   zoneCache = { data: geojson, fetchedAt: Date.now() };
   log.info(`Parsed ${geojson.features.length} zone features from XCTrack JSON`);
   return geojson;
@@ -405,8 +411,10 @@ export async function downloadAndParseZones(): Promise<GeoJSON.FeatureCollection
 
 export async function downloadAndParseAirspace(): Promise<GeoJSON.FeatureCollection> {
   log.info("Downloading Siteguide OpenAir airspace...");
-  const text = await downloadFile(OPENAIR_URL, OPENAIR_FILE);
+  const text = await downloadText(OPENAIR_URL);
   const geojson = parseOpenAirToGeoJSON(text);
+  if (geojson.features.length === 0) throw new Error("Siteguide airspace download had no airspace");
+  saveFile(OPENAIR_FILE, text);
   airspaceCache = { data: geojson, fetchedAt: Date.now() };
   log.info(`Parsed ${geojson.features.length} airspace features from OpenAir`);
   return geojson;
