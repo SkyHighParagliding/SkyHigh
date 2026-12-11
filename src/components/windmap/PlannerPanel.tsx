@@ -239,10 +239,10 @@ export default function PlannerPanel(p: PlannerPanelProps) {
             )}
             {result.spread && (
               <div className="mt-0.5 text-[11px] text-white/60 tabular-nums" data-planner-spread
-                title="Thermals vary from day to day, so the plan is flown on several days of randomly spaced thermals of different strengths. Shown: the typical day.">
+                title="Real thermals are uneven, so the plan is flown several times on this same forecast with thermals spaced and sized differently each run. Shown: the middle run.">
                 {route
-                  ? <>Typical of {result.spread.days} days · completed on {result.spread.goals ?? 0} · {fmtKm(result.spread.lowM)}–{fmtKm(result.spread.highM)} flown</>
-                  : <>Typical of {result.spread.days} days · range {fmtKm(result.spread.lowM)}–{fmtKm(result.spread.highM)}</>}
+                  ? <>Typical of {result.spread.days} runs · completed on {result.spread.goals ?? 0} · {fmtKm(result.spread.lowM)}–{fmtKm(result.spread.highM)} flown</>
+                  : <>Typical of {result.spread.days} runs · range {fmtKm(result.spread.lowM)}–{fmtKm(result.spread.highM)}</>}
               </div>
             )}
           </div>
@@ -331,8 +331,8 @@ export default function PlannerPanel(p: PlannerPanelProps) {
               glide on at the best speed for the expected climb, and repeat until no thermal is in reach.
               Real thermals are not evenly spaced or equally strong, so each thermal gets a random gap and strength
               (some weak, some strong). High up, the pilot skips a weak one and glides on for a better one; low down
-              they take what they find and search close by. One flight is just one possible day, so the plan is flown
-              on several days and the typical (middle) one is shown, with the range. The same plan always gives the same answer.
+              they take what they find and search close by. One flight is just one possible outcome, so the plan is flown
+              several times on this same forecast and the typical (middle) run is shown, with the range. The same plan always gives the same answer.
             </p>
             <ul className="mt-1 space-y-0.5">
               {Object.entries(result.assumptions).map(([k, v]) => (
