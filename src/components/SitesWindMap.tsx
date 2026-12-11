@@ -1784,13 +1784,11 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               )}
               {/* Point tools — they describe the tapped point, not the layer, so
                   they're on all three layers. */}
-              {tl.lat != null && tl.lon != null && (meteogramEnabled || skewtEnabled || !mapOnly) && (
+              {tl.lat != null && tl.lon != null && (
                 <div className="pt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  {!mapOnly && (
-                    <button onClick={() => startPlanner(tl.lat!, tl.lon!)} className={`flex items-center gap-1 text-[10px] font-semibold ${CLICKABLE}`} title="Flight planner: max distance or a planned route from this point, at this time" data-plan-button>
-                      <Route className="w-3 h-3" /> Plan
-                    </button>
-                  )}
+                  <button onClick={() => startPlanner(tl.lat!, tl.lon!)} className={`flex items-center gap-1 text-[10px] font-semibold ${CLICKABLE}`} title="Flight planner: max distance or a planned route from this point, at this time" data-plan-button>
+                    <Route className="w-3 h-3" /> Plan
+                  </button>
                   {(meteogramEnabled || skewtEnabled) && <button onClick={() => toggleScale()} className={`flex items-center gap-1 text-[10px] ${CLICKABLE}`} title="Altitude scale for Chart & SkewT: PG working band vs full profile">
                     Scale <span className={`font-semibold ${fullScale ? 'text-sky-500' : 'text-white/40'}`}>{fullScale ? 'Full' : 'PG'}</span>
                   </button>}
