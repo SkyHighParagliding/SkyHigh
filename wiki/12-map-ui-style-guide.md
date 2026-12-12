@@ -37,9 +37,11 @@ surfaces or modifications MUST follow this.
 ## The rules
 
 ### 1. One component, four layers
-`SitesWindMap` is the only map component. The layers — **Wind | Thermal | Radar | Map** —
+`SitesWindMap` is the only map component. The layers — **Map | Wind | Thermal | Radar** —
 are four mutually-exclusive peers chosen by one segmented `LayerSelector` pill
-(`windmap/LayerSelector.tsx`), **top-left, always visible**. Radar and Map reuse whichever
+(`windmap/LayerSelector.tsx`), **top-left, always visible**. The Flying Sites page always
+opens on **Map** (12 Dec 2026); a map opened at a site (weather card, admin preview)
+keeps the browser's last layer. Radar and Map reuse whichever
 canvas is mounted and hide its data overlay (`radarEnabledRef` / `hideOverlayRef`;
 DECISION-016, DECISION-025). Map shows just the base map plus the Layers overlays
 (`skyhigh.mapOnly`). The **Layers** chip sits right of the pill (rule 14); on phones it

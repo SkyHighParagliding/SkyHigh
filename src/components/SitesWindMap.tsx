@@ -175,6 +175,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   // drives the control UI; refs feed the canvas frame loop live. On/off and
   // opacity persist per browser; the frame index and play state are per session.
   const [radarEnabled, setRadarEnabled] = useState<boolean>(() => {
+    if (!focusSite) return false; // Flying Sites page opens on Map (see mapOnly below)
     try { return localStorage.getItem('skyhigh.radarEnabled') === 'true'; } catch { return false; }
   });
   const [radarOpacity, setRadarOpacity] = useState<number>(() => {
@@ -232,7 +233,10 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   // ── "Map" layer: the base map with no data overlay ───────────────────────
   // Like radar it reuses whichever canvas is mounted and hides its overlay, so
   // switching is instant and the tapped point stays. Persisted per browser.
+  // The Flying Sites page always opens on Map (Jon, 12 Dec 2026); a map opened
+  // at a site (weather card, admin preview) keeps the browser's last layer.
   const [mapOnly, setMapOnly] = useState<boolean>(() => {
+    if (!focusSite) return true;
     try { return localStorage.getItem('skyhigh.mapOnly') === 'true'; } catch { return false; }
   });
   const hideOverlayRef = useRef(mapOnly);
@@ -832,10 +836,10 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     handleViewModeChange(layer); // viewport snapshot, popup clear, today-for-thermal
   }, [handleViewModeChange]);
   const layerOptions = ([
+    { value: 'map', label: 'Map', icon: MapIcon, colorClass: 'text-white' },
     { value: 'wind', label: 'Wind', icon: Wind, colorClass: 'text-sky-400' },
     isThermalEnabled ? { value: 'thermal', label: 'Thermal', icon: Thermometer, colorClass: 'text-amber-400' } : null,
     { value: 'radar', label: 'Radar', icon: CloudRain, colorClass: 'text-sky-300' },
-    { value: 'map', label: 'Map', icon: MapIcon, colorClass: 'text-white' },
   ] as (LayerOption<ActiveLayer> | null)[]).filter(Boolean) as LayerOption<ActiveLayer>[];
   const layerSelectorPill = <LayerSelector options={layerOptions} value={activeLayer} onChange={handleLayerChange} />;
 
