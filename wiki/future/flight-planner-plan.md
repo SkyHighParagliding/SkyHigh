@@ -351,3 +351,14 @@ water (coastline mask or ground ≤ 0) is now cut back to where its path last le
 would have carried on over water". Turnpoints reached after that point revert to not
 reached. Max mode ranks headings by straight distance, so headings that run out to sea now
 score less. Engine test 4b.
+
+### Airspace from the side or above (2026-12-12)
+
+Jon: climbs stopped under a floor, but glides ran straight into sectors with lower
+floors (R360 East Sale, C5) at the previous sector's height. Now nothing enters airspace
+from any side. Gliding: a 3 km look-ahead along the track finds any lower floor the glide
+would reach above its limit (floor − 200 ft) and the pilot loses height on the way (up to
+3 m/s, big ears + bar); still too high at the boundary, they spiral down (5 m/s) first.
+Climbing: a drift that would carry the pilot under a lower floor stops the climb at it.
+Warning "Descends to stay under …". Engine test 2b. Prod data 12 Dec 12:00 Flowerdale:
+before, a fan flight was 399 m inside R360E; after, 0 m over any floor.

@@ -28,6 +28,9 @@ const REC_S = 30;                   // s, path recording interval
 const MAX_FLIGHT_S = 12 * 3600;     // stop the sim after 12 h
 const LOOKAHEAD_M = 1500;           // terrain look-ahead along course
 const LOOK_STEP_M = 250;
+const AIRSPACE_LOOK_M = 3000;      // look-ahead for a lower airspace floor on the track
+const DESCENT_MAX_MS = 3;          // sink while flying on toward a lower floor (big ears + bar)
+const SPIRAL_MS = 5;               // descending turns at the boundary if still too high
 const PROFILE_STEP_M = 250;         // ground sampled at least this often in the profile
 const MAX_PATH = 800;
 const MAX_FAN_PATH = 60;
@@ -442,6 +445,16 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
   const mc0 = g.macCready;
   const expectedClimb = () => (lastClimb > 0 ? lastClimb : 1);
 
+  /** Highest the pilot may be here: airspace floor less the buffer (Infinity if none). */
+  const airLimit = (la: number, lo: number): Ceiling => {
+    const a = env.airspaceCap(la, lo);
+    return a ? { alt: a.floorM - AIRSPACE_BUFFER_M, by: 'airspace', airspace: a } : { alt: Infinity, by: 'airspace', airspace: null };
+  };
+  const noteDescent = (c: Ceiling) => {
+    if (c.airspace) warn.add('airspace', `Descends to stay under ${c.airspace.name} (floor ${Math.round(c.airspace.floorM)} m AMSL, 200 ft buffer)`,
+      { lat, lon }, `descend:${c.airspace.name}`);
+  };
+
   while (!done) {
     if (t - t0 >= MAX_FLIGHT_S * 1000) { land('max-time'); break; }
 
@@ -478,6 +491,12 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       // Without this a slow climb from a launch with rising ground downwind
       // "landed" a few metres out (Mt Emu, PG2-3, 0 km).
       if (ng > ground) nz = Math.min(Math.max(nz, ng + (z - ground)), cap.alt);
+      // Drifting under a lower airspace floor: never enter it from the side.
+      // Already above it: leave the thermal (the glide then descends under it).
+      const limN = airLimit(np.lat, np.lon);
+      if (z > limN.alt) { endClimb('airspace', limN); continue; }
+      let capBy: Ceiling = cap;
+      if (nz >= limN.alt) { nz = limN.alt; capped = true; capBy = limN; }
       if (ng > nz || (ng > ground && ng >= cap.alt - 1)) {   // ground reaching the ceiling: no air left to climb in
         endClimb('weakening', cap);
         warn.add('terrain', 'Drifted into rising terrain while climbing', { lat, lon });
@@ -486,8 +505,8 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       }
       lat = np.lat; lon = np.lon; z = nz; ground = ng; t += dt * 1000;
       dist += Math.hypot(w.u, w.v) * dt;
-      if (checkTp()) { endClimb(capped ? cap.by : 'weakening', cap); goal(); break; }
-      if (capped) { endClimb(cap.by, cap); continue; }
+      if (checkTp()) { endClimb(capped ? capBy.by : 'weakening', capBy); goal(); break; }
+      if (capped) { endClimb(capBy.by, capBy); continue; }
       if (t - lastRec >= REC_S * 1000) push('climb');
       continue;
     }
@@ -577,6 +596,23 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       }
     }
 
+    // Airspace ahead: never entered from the side or above. Approaching a lower
+    // floor the pilot loses height on the way (up to DESCENT_MAX_MS) so as to
+    // arrive under it; still too high at the boundary, they spiral down first.
+    {
+      const trk = bearingOfVector(ve, vn);
+      let need = 0, by: Ceiling | null = null;
+      for (let d = LOOK_STEP_M; d <= AIRSPACE_LOOK_M; d += LOOK_STEP_M) {
+        const p = destination({ lat, lon }, trk, d);
+        const lim = airLimit(p.lat, p.lon);
+        const tTo = d / gs;
+        if (z - tTo * sinkT > lim.alt) {
+          const n = (z - lim.alt) / tTo;
+          if (n > need) { need = n; by = lim; }
+        }
+      }
+      if (by) { sinkT = Math.max(sinkT, Math.min(need, DESCENT_MAX_MS)); noteDescent(by); }
+    }
     const np = offsetM({ lat, lon }, ve * DT, vn * DT);
     if (env.groundM(np.lat, np.lon) === null) {
       warn.add('outside-forecast', 'Reaches the edge of the area the planner has data for', np);
@@ -588,6 +624,18 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       warn.add('no-fly', `Path reaches ${nf}`, np);
       land('no-fly');
       break;
+    }
+    {
+      const limN = airLimit(np.lat, np.lon);
+      const over = z - sinkT * DT - limN.alt;
+      if (over > 0) {
+        // Descending turns on this side of the boundary.
+        noteDescent(limN);
+        if (path[path.length - 1].t !== t) push('glide');
+        t += (over / SPIRAL_MS) * 1000;
+        z = Math.max(ground, z - over);
+        push('glide');
+      }
     }
     const ng = groundAt(env, np.lat, np.lon);
     const nz = z - sinkT * DT;

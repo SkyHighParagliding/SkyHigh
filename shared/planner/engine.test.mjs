@@ -30,7 +30,7 @@ function mkEnv(o = {}) {
       wstar: o.wstar ?? 2, blhAgl: o.blh ?? 1800, ...(o.cuBaseAgl != null ? { cuBaseAgl: o.cuBaseAgl } : {}),
     })),
     wind: () => wind,
-    airspaceCap: o.airspace ? () => o.airspace : () => null,
+    airspaceCap: o.airspaceFn ?? (o.airspace ? () => o.airspace : () => null),
     noFly: () => null,
   };
 }
@@ -97,6 +97,26 @@ test('2: airspace floor 1200 m caps every climb at 1200 − 61', () => {
   assert.ok(res.best.thermals.some(th => th.cappedBy === 'airspace'));
   assert.ok(res.warnings.some(w => w.kind === 'airspace' && w.message.includes('C LL 1200')));
   for (const s of res.best.profile) assert.equal(s.airspaceFloor, 1200);
+});
+
+// ── (2b) Lower floor across the course ───────────────────────────────────────
+test('2b: lower airspace floor ahead: descends under it, never enters from the side', () => {
+  const EDGE = 145.4;
+  const lowA = { floorM: 900, name: 'C LL 900' }, highA = { floorM: 2400, name: 'C LL 2400' };
+  const airspaceFn = (lat, lon) => (lon >= EDGE ? lowA : highA);
+  const env = mkEnv({ airspaceFn, blh: 2500 });
+  const res = simulatePlan(env, req());
+  checkResult(res, env, 't2b');
+  const lim = (p) => airspaceFn(p.lat, p.lon).floorM - AIRSPACE_BUFFER_M;
+  let maxBefore = 0;
+  for (const r of [res.best, ...res.fan]) for (const p of r.path) {
+    assert.ok(p.alt <= lim(p) + 1, `heading ${r.heading}: ${Math.round(p.alt)} m at lon ${p.lon.toFixed(3)} is above the floor limit ${lim(p)}`);
+    if (p.lon < EDGE) maxBefore = Math.max(maxBefore, p.alt);
+  }
+  assert.ok(maxBefore > 1500, `climbs high under the 2400 floor first (${Math.round(maxBefore)} m)`);
+  assert.ok(res.best.landing.lon > EDGE, 'carries on under the lower floor');
+  assert.ok(res.warnings.some(w => w.message.startsWith('Descends to stay under C LL 900')), 'descent warning');
+  console.log(`     best ${(res.best.straightDist / 1000).toFixed(0)} km; highest before the edge ${Math.round(maxBefore)} m`);
 });
 
 // ── (3) Cloud base rule ──────────────────────────────────────────────────────
