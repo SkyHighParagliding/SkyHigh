@@ -70,10 +70,11 @@ export function drawPlanner(c: MapRenderContext, s: PlannerDrawState) {
   // ── Max mode: reach area + fan ───────────────────────────────────────────
   if (res && !route) {
     if (res.reach && res.reach.length > 2) {
+      // Smooth closed curve through every heading's landing spot (and the
+      // launch), so the shading reads as an area, not straight-edged wedges.
       const pts = res.reach.map(P).filter(Boolean) as XY[];
       ctx.beginPath();
-      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-      ctx.closePath();
+      splineClosed(ctx, pts);
       ctx.fillStyle = 'rgba(56,189,248,0.10)';
       ctx.fill();
       ctx.strokeStyle = 'rgba(56,189,248,0.35)';
@@ -282,6 +283,28 @@ function strokePoly(ctx: CanvasRenderingContext2D, pts: XY[], close: boolean, wi
   ctx.strokeStyle = color;
   ctx.stroke();
   ctx.setLineDash([]);
+}
+
+/** Closed centripetal Catmull-Rom spline through pts (no loops or overshoot on
+ *  unevenly spaced points), as Bézier segments on the current path. */
+function splineClosed(ctx: CanvasRenderingContext2D, raw: XY[]) {
+  const pts = raw.filter((p, i) => {
+    const q = raw[(i + raw.length - 1) % raw.length];
+    return i === 0 || Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.5;
+  });
+  const n = pts.length;
+  if (n < 3) { pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); return; }
+  const at = (i: number) => pts[(i + n) % n];
+  const d = (a: XY, b: XY) => Math.max(1e-3, Math.sqrt(Math.hypot(b[0] - a[0], b[1] - a[1])));
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < n; i++) {
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    const d1 = d(p0, p1), d2 = d(p1, p2), d3 = d(p2, p3);
+    const c1 = [0, 1].map(k => (d1 * d1 * p2[k] - d2 * d2 * p0[k] + (2 * d1 * d1 + 3 * d1 * d2 + d2 * d2) * p1[k]) / (3 * d1 * (d1 + d2)));
+    const c2 = [0, 1].map(k => (d3 * d3 * p1[k] - d2 * d2 * p3[k] + (2 * d3 * d3 + 3 * d3 * d2 + d2 * d2) * p2[k]) / (3 * d3 * (d3 + d2)));
+    ctx.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p2[0], p2[1]);
+  }
+  ctx.closePath();
 }
 
 function dot(ctx: CanvasRenderingContext2D, [x, y]: XY, r: number, fill: string, edge: string, edgeW: number) {
