@@ -145,7 +145,8 @@ export type EndReason =
   | 'no-fly'
   | 'goal'               // route completed
   | 'outside-forecast'
-  | 'max-time';
+  | 'max-time'
+  | 'pg-limit';          // PG2-3: lands at 25 nm from launch (their limit)
 
 export interface FlightRun {
   /** Max mode: the heading flown (deg true). Route mode: undefined. */

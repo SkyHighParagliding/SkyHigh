@@ -387,3 +387,6 @@ Jon: separate PG5 from PG4; PG2-4 launch only from sites, PG5 anywhere they judg
   the panel says so in place of the Plan pill and nothing runs. PG5 and HG launch from
   the tapped point. The site popup has its own Plan button.
 - The rule is in the browser only (the server doesn't know the site list).
+- **PG2-3 land at 25 nm** (Jon, same day): a PG2-3 flight that reaches the 25 nm circle
+  stops on it and spirals down there (end reason `pg-limit`, "Lands at 25 nm (PG2-3 limit)"),
+  instead of flying on with a red warning. HG still only gets the 25 nm note.

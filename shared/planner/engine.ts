@@ -364,6 +364,23 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
     push('land');
     done = true;
   };
+  /** PG2-3 may not fly beyond 25 nm from launch (Jon, 12 Dec 2026): a step that
+   *  would cross the circle stops at it, and the pilot lands there. True = landed. */
+  const limitM = ctx.level === 'pg23' ? PG_LIMIT_M : Infinity;
+  const stopAtLimit = (np: LatLon, dt: number, sink: number, groundSpeed: number): boolean => {
+    if (distanceM(ctx.launch, np) <= limitM) return false;
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 12; k++) {
+      const mid = (lo + hi) / 2;
+      if (distanceM(ctx.launch, lerpLatLon({ lat, lon }, np, mid)) > limitM) hi = mid; else lo = mid;
+    }
+    const p = lerpLatLon({ lat, lon }, np, lo);
+    lat = p.lat; lon = p.lon; t += lo * dt * 1000; dist += groundSpeed * lo * dt;
+    ground = groundAt(env, lat, lon); z = Math.max(ground, z - sink * lo * dt);
+    if (checkTp()) { goal(); return true; }
+    land('pg-limit');
+    return true;
+  };
   const goal = () => {
     endReason = 'goal';
     endT = t;
@@ -507,6 +524,7 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
         land('terrain');
         break;
       }
+      if (distanceM(ctx.launch, np) > limitM) { endClimb('weakening', cap); stopAtLimit(np, dt, 0, Math.hypot(w.u, w.v)); break; }
       lat = np.lat; lon = np.lon; z = nz; ground = ng; t += dt * 1000;
       dist += Math.hypot(w.u, w.v) * dt;
       if (checkTp()) { endClimb(capped ? capBy.by : 'weakening', capBy); goal(); break; }
@@ -641,6 +659,7 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
         push('glide');
       }
     }
+    if (stopAtLimit(np, DT, sinkT, gs)) break;
     const ng = groundAt(env, np.lat, np.lon);
     const nz = z - sinkT * DT;
     if (nz <= ng) {
@@ -781,7 +800,7 @@ function assumptions(ctx: Ctx): Record<string, string | number> {
     airspaceBuffer: '200 ft',
     maxAltitude: '10,000 ft AMSL',
     cloudRule: '1,000 ft below cu base above 3,000 ft AMSL and 1,000 ft AGL, else just below base',
-    pgLimit: '25 nm from launch for PG2-3; no limit for PG4 and PG5',
+    pgLimit: 'PG2-3 land at 25 nm from launch if still flying; no limit for PG4 and PG5',
     launchRule: 'PG2-3 and PG4 launch from a flying site; PG5 and HG anywhere the pilot judges safe',
   };
 }

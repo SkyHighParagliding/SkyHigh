@@ -252,14 +252,19 @@ test('7: no usable thermals ⇒ warning and a single glide', () => {
 });
 
 // ── (8) 25 nm warnings ───────────────────────────────────────────────────────
-test('8: 25 nm warning text by level (none for PG4, PG5, or old PG4-5 plans)', () => {
+test('8: 25 nm: PG2-3 land at it; HG warned; PG4, PG5 (and old PG4-5) no limit', () => {
   for (const level of ['pg4', 'pg5', 'pg45']) {
     const r = simulatePlan(env1, req({ level }));
     assert.ok(r.best.straightDist > PG_LIMIT_M);
     assert.ok(!r.warnings.some(x => x.kind === 'pg-limit-25nm'), `no 25 nm warning for ${level}`);
   }
+  // PG2-3 land at the 25 nm line instead of flying past it (12 Dec 2026).
+  const p23 = simulatePlan(env1, req({ level: 'pg23' }));
+  assert.equal(p23.best.endReason, 'pg-limit');
+  for (const p of p23.best.path) assert.ok(distanceM(LAUNCH, p) <= PG_LIMIT_M + 1, 'never beyond 25 nm');
+  assert.ok(p23.best.straightDist > PG_LIMIT_M - 50, `lands at the line (${p23.best.straightDist.toFixed(0)} m)`);
+  assert.ok(!p23.warnings.some(x => x.kind === 'pg-limit-25nm'), 'no beyond-25 nm warning when it lands at the line');
   const cases = [
-    [{ level: 'pg23' }, 'Beyond 25 nm from launch: not allowed for PG2-3 pilots'],
     [{ aircraft: 'hg', level: 'hg' }, 'Goes beyond 25 nm from launch'],
   ];
   for (const [extra, text] of cases) {

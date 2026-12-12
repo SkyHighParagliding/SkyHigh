@@ -46,6 +46,7 @@ export const END_REASON_LABEL: Record<EndReason, string> = {
   goal: 'Goal!',
   'outside-forecast': 'Left the forecast area',
   'max-time': 'Out of daylight / time',
+  'pg-limit': 'Lands at 25 nm (PG2-3 limit)',
 };
 
 /** Warning kinds that read as red (hard) rather than amber. */
