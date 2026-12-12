@@ -716,7 +716,7 @@ function assumptions(ctx: Ctx): Record<string, string | number> {
     maxSpeed: `${Math.round(polar.vMax / KMH)} km/h`,
     climbShare: `${Math.round(g.climbShare * 100)}% of thermal core (core ≈ ${CORE_FACTOR} × W*), minus ${g.circlingSinkMs} m/s circling sink`,
     leaveClimb: `${g.leaveClimbMs} m/s`,
-    macCready: g.macCready == null ? 'expected climb (last thermal)' : `${g.macCready} m/s`,
+    macCready: g.macCready == null ? 'expected climb (previous thermal)' : `${g.macCready} m/s`,
     landDecision: `${g.landDecisionAgl} m AGL with no thermal in reach`,
     minThermalAgl: `${g.minThermalAgl} m AGL`,
     terrainClearance: `${g.terrainClearance} m`,
