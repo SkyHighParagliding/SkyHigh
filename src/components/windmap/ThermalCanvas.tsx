@@ -200,7 +200,7 @@ export const ThermalCanvas = memo(function ThermalCanvas({
     const markers: MapLayer<any> = {
       draw: (c) => {
         const m = siteMarkersRef.current;
-        if (m && m.length > 0) drawSiteMarkers(c.ctx, m, c.transform, c.projection, c.todayStr, true);
+        if (m && m.length > 0) drawSiteMarkers(c.ctx, m, c.transform, c.projection, c.todayStr, baseMapRef?.current !== 'satellite');
       },
     };
 

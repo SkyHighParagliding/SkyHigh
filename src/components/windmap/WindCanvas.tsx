@@ -151,10 +151,11 @@ export const WindCanvas = memo(function WindCanvas({
     {
       draw: (c) => {
         const markersLocal = siteMarkersRef.current;
+        const light = baseMapRef?.current !== 'satellite';
         if (markersLocal && markersLocal.length > 0) {
-          drawSiteMarkers(c.ctx, markersLocal, c.transform, c.projection, c.todayStr);
+          drawSiteMarkers(c.ctx, markersLocal, c.transform, c.projection, c.todayStr, light);
         } else {
-          drawSingleSiteMarker(c.ctx, c.transform, c.projection, siteLon, siteLat, c.todayStr, siteName, siteStatusRef.current, siteUpcomingClosureDatesRef.current);
+          drawSingleSiteMarker(c.ctx, c.transform, c.projection, siteLon, siteLat, c.todayStr, siteName, siteStatusRef.current, siteUpcomingClosureDatesRef.current, light);
         }
       },
     },

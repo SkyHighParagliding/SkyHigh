@@ -2,6 +2,18 @@ import type { SiteMarker } from '../windMapTypes';
 import type { GeoProjection } from 'd3-geo';
 import type { ZoomTransform } from 'd3-zoom';
 
+/** Site name with a contrasting halo: dark text on light base maps (Map, Topo),
+ *  white text on dark ones (Satellite). Both haloed so a patchy background or
+ *  the weather colours under the label can't swallow it. */
+function drawLabel(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, lightBackground: boolean) {
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = lightBackground ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.75)';
+  ctx.strokeText(label, x, y);
+  ctx.fillStyle = lightBackground ? '#1e293b' : 'white';
+  ctx.fillText(label, x, y);
+}
+
 function pinColor(
   status: string | undefined,
   upcomingClosureDates: string[] | undefined,
@@ -67,16 +79,7 @@ export function drawSiteMarkers(
       ctx.font = labelFont;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      if (lightBackground) {
-        ctx.strokeStyle = 'white';
-        ctx.lineWidth = 3;
-        ctx.lineJoin = 'round';
-        ctx.strokeText(label, lx, sp[1]);
-        ctx.fillStyle = '#1e293b';
-      } else {
-        ctx.fillStyle = 'white';
-      }
-      ctx.fillText(label, lx, sp[1]);
+      drawLabel(ctx, label, lx, sp[1], lightBackground);
       placedLabels.push({ x: lx, y: ly, w: lw, h: lh });
     }
   }
@@ -111,15 +114,6 @@ export function drawSingleSiteMarker(
     ctx.font = '600 10px system-ui, sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    if (lightBackground) {
-      ctx.strokeStyle = 'white';
-      ctx.lineWidth = 3;
-      ctx.lineJoin = 'round';
-      ctx.strokeText(label, siteScreen[0] + r + 3, siteScreen[1]);
-      ctx.fillStyle = '#1e293b';
-    } else {
-      ctx.fillStyle = 'white';
-    }
-    ctx.fillText(label, siteScreen[0] + r + 3, siteScreen[1]);
+    drawLabel(ctx, label, siteScreen[0] + r + 3, siteScreen[1], lightBackground);
   }
 }
