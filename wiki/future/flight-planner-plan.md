@@ -342,3 +342,12 @@ Re-run: `npx tsx scripts/planner/calibrate.ts <overlay.json> scripts/planner/aus
 (save `/api/weather/thermal-overlay` while it still covers the reference dates).
 No towns (1,000 ft AGL rule), no landability data, no drag-to-edit turnpoints or snap-to-site
 names yet, no GPX/KML export.
+
+### Coast stops (2026-12-12)
+
+Jon: a Flowerdale max-distance plan ended in Western Port. A flight that would end over
+water (coastline mask or ground ≤ 0) is now cut back to where its path last left land
+(shoreline by bisection) and lands there, with the warning "Stops at the coast: the glide
+would have carried on over water". Turnpoints reached after that point revert to not
+reached. Max mode ranks headings by straight distance, so headings that run out to sea now
+score less. Engine test 4b.

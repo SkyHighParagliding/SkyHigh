@@ -25,7 +25,7 @@ function mkEnv(o = {}) {
   const hours = o.hours ?? 6;
   return {
     groundM: (lat, lon) => ground(lat, lon),
-    isWater: () => false,
+    isWater: o.water ?? (() => false),
     thermal: o.thermal ?? ((lat, lon, t) => (t > START + hours * H ? null : {
       wstar: o.wstar ?? 2, blhAgl: o.blh ?? 1800, ...(o.cuBaseAgl != null ? { cuBaseAgl: o.cuBaseAgl } : {}),
     })),
@@ -128,6 +128,22 @@ test('4: 2000 m ridge across the course stops the downwind run (terrain)', () =>
   assert.ok(res.warnings.length >= 0);
   // full-resolution check on every fan path point
   for (const r of res.fan) for (const p of r.path) assert.ok(p.alt >= ridge(p.lat, p.lon) - 1);
+});
+
+// ── (4b) Coast across the course ─────────────────────────────────────────────
+test('4b: sea across the course: lands at the coast, never in the water', () => {
+  const COAST = 145.8;
+  const sea = (lat, lon) => lon >= COAST;
+  const env = mkEnv({ water: sea, ground: (lat, lon) => (sea(lat, lon) ? 0 : 200) });
+  const res = simulatePlan(env, req());
+  checkResult(res, env, 't4b');
+  for (const r of [res.best, ...res.fan]) {
+    assert.ok(!sea(r.landing.lat, r.landing.lon), `heading ${r.heading} landed in the sea at ${r.landing.lon}`);
+  }
+  const east = [res.best, ...res.fan].find(r => r.heading === 90);
+  assert.ok(east.landing.lon > COAST - 0.02, `stopped at the coast, not well short (${east.landing.lon})`);
+  assert.ok(res.warnings.some(w => w.kind === 'water' && w.message.includes('coast')), 'coast warning');
+  console.log(`     heading 90 lands at lon ${east.landing.lon.toFixed(4)} (coast ${COAST})`);
 });
 
 // ── (5) Route mode triangle + score ──────────────────────────────────────────

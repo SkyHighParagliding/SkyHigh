@@ -317,14 +317,44 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
     return tpIdx >= tps.length;
   };
 
+  /** A pilot doesn't glide out to sea and land in it: if the flight ends over
+   *  water, cut it back to where the path last left land (the shoreline, found
+   *  by bisection) and land there instead. Returns false if no land point. */
+  const pullBackToShore = (): boolean => {
+    let i = path.length - 1;
+    while (i >= 0 && waterAt(env, path[i].lat, path[i].lon)) i--;
+    if (i < 0) return false;
+    const a = path[i];
+    const b = i + 1 < path.length ? path[i + 1] : { lat, lon, t, alt: z, dist };
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 12; k++) {
+      const mid = (lo + hi) / 2;
+      const p = lerpLatLon(a, b, mid);
+      if (waterAt(env, p.lat, p.lon)) hi = mid; else lo = mid;
+    }
+    const p = lerpLatLon(a, b, lo);
+    path.length = i + 1;
+    lat = p.lat; lon = p.lon;
+    t = a.t + (b.t - a.t) * lo;
+    z = a.alt + (b.alt - a.alt) * lo;
+    dist = a.dist + (b.dist - a.dist) * lo;
+    ground = groundAt(env, lat, lon);
+    z = Math.max(ground, z);
+    if (tpResults) for (const r of tpResults) {
+      if (r.status === 'reached' && r.eta != null && r.eta > t) { r.status = 'not-reached'; r.eta = undefined; }
+    }
+    warn.add('water', 'Stops at the coast: the glide would have carried on over water', { lat, lon });
+    return true;
+  };
+
   // Landing: spiral / S-turn down at the current spot.
   const land = (reason: EndReason, spiral = true) => {
     endReason = reason;
+    if (waterAt(env, lat, lon) && !pullBackToShore()) warn.add('water', 'Likely landing is over water', { lat, lon });
     endT = t;
     if (spiral && z > ground) t += 1000 * (z - ground) / (polar.sink(polar.vMin) + AIRMASS_SINK_MS);
     z = ground;
     push('land');
-    if (waterAt(env, lat, lon)) warn.add('water', 'Likely landing is over water', { lat, lon });
     done = true;
   };
   const goal = () => {
