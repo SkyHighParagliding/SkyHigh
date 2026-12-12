@@ -778,7 +778,10 @@ function maxMode(ctx: Ctx): PlannerResult {
     assumptions: {
       ...assumptions(ctx),
       fan: allRound ? '36 headings all round (light wind)' : '19 headings, downwind ±90°',
-      days: `each heading flown on ${RANK_SEEDS} different thermal "days"; the best ${FINAL_HEADINGS} on ${FINAL_SEEDS}. Shown: the typical (median) flight; range = 2nd shortest to 2nd longest`,
+      runs: `thermals are placed differently on each run, so every direction is flown ${RANK_SEEDS} times, ` +
+        `then the ${FINAL_HEADINGS} directions that went furthest are flown ${FINAL_SEEDS} times each. ` +
+        `The plan shown is the middle (typical) one of those ${FINAL_SEEDS} flights. ` +
+        `The range leaves out the single shortest and single longest flight`,
     },
   };
 }
@@ -849,7 +852,9 @@ function routeMode(ctx: Ctx): PlannerResult {
     assumptions: {
       ...assumptions(ctx),
       turnpointRadius: `${DEFAULT_TP_RADIUS_M} m default`,
-      days: `route flown on ${FINAL_SEEDS} different thermal "days"; shown: the typical one`,
+      runs: `thermals are placed differently on each run, so the route is flown ${FINAL_SEEDS} times. ` +
+        `The plan shown is the middle (typical) one of those ${FINAL_SEEDS} flights. ` +
+        `The range leaves out the single shortest and single longest flight`,
     },
   };
 }
