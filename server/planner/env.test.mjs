@@ -35,7 +35,7 @@ function next1pm() {
 }
 
 const startTime = next1pm();
-const req = { mode: "max", launch: { lat: -37.33, lon: 145.30, name: "Flowerdale" }, startTime, aircraft: "pg", level: "pg45" };
+const req = { mode: "max", launch: { lat: -37.33, lon: 145.30, name: "Flowerdale" }, startTime, aircraft: "pg", level: "pg5" };
 const bbox = plannerBBox(req);
 console.log(`Launch -37.33, 145.30 at ${new Date(startTime).toISOString()} (1 pm Melbourne)`);
 console.log(`bbox lat ${bbox.latMin.toFixed(2)}..${bbox.latMax.toFixed(2)}, lon ${bbox.lonMin.toFixed(2)}..${bbox.lonMax.toFixed(2)}; wind lattice ${latticeFor(bbox).length} points`);

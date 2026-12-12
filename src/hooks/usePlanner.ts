@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/apiClient';
 import type {
   Aircraft, LatLon, PilotLevel, PlanMode, PlannerRequest, PlannerResult, SavedPlan, Turnpoint,
 } from '../../shared/planner/types';
-import { DEFAULT_TP_RADIUS_M } from '../../shared/planner/gliders';
+import { DEFAULT_TP_RADIUS_M, launchMustBeSite, normalizeLevel } from '../../shared/planner/gliders';
 
 /**
  * Flight planner state for the weather map (wiki/future/flight-planner-plan.md).
@@ -12,7 +12,13 @@ import { DEFAULT_TP_RADIUS_M } from '../../shared/planner/gliders';
  * aircraft, level and start time can be chosen first; after that, changes
  * re-run. Planned mode collects turnpoints (map taps) before its pill.
  * Remembers aircraft + level per browser.
+ *
+ * PG2-3 and PG4 launch only from a flying site: `siteNear` finds the listed
+ * site within LAUNCH_SITE_RADIUS_M of the tapped point and the plan launches
+ * from it; with none, `launchBlocked` is set and nothing runs. PG5 and HG
+ * launch from the tapped point.
  */
+export type SiteNear = (p: LatLon) => (LatLon & { name: string }) | null;
 
 export interface PlannerScrub { lat: number; lon: number; t: number; alt: number; ground: number; dist: number }
 
@@ -23,11 +29,16 @@ function loadPref<T extends string>(key: string, allowed: readonly T[], dflt: T)
   try { const v = localStorage.getItem(key); return (allowed as readonly string[]).includes(v ?? '') ? (v as T) : dflt; } catch { return dflt; }
 }
 
-export function usePlanner(pilotToken: string | null) {
+export function usePlanner(pilotToken: string | null, siteNear?: SiteNear) {
   const [active, setActive] = useState(false);
   const [mode, setMode] = useState<PlanMode>('max');
   const [aircraft, setAircraftState] = useState<Aircraft>(() => loadPref('skyhigh.planner.aircraft', ['pg', 'hg'] as const, 'pg'));
-  const [pgLevel, setPgLevel] = useState<PilotLevel>(() => loadPref('skyhigh.planner.level', ['pg23', 'pg45'] as const, 'pg45'));
+  // Old browsers hold 'pg45' (PG4-5, before 12 Dec 2026): read as PG5, which kept its behaviour.
+  const [pgLevel, setPgLevel] = useState<PilotLevel>(() => {
+    let v: string | null = null; try { v = localStorage.getItem('skyhigh.planner.level'); } catch { /* private */ }
+    const l = normalizeLevel(v);
+    return l && l !== 'hg' ? l : 'pg4';
+  });
   const [launch, setLaunch] = useState<(LatLon & { name?: string }) | null>(null);
   const [startTime, setStartTime] = useState<number>(0);
   const [turnpoints, setTurnpoints] = useState<Turnpoint[]>([]);
@@ -48,15 +59,24 @@ export function usePlanner(pilotToken: string | null) {
 
   const level: PilotLevel = aircraft === 'hg' ? 'hg' : pgLevel;
 
+  // Launch rule (see header): the site this launch counts as, and where the plan actually starts.
+  const launchSite = useMemo(() => (launch && siteNear ? siteNear(launch) : null), [launch, siteNear]);
+  const siteOnly = launchMustBeSite(aircraft, level);
+  const launchBlocked = !!launch && siteOnly && !launchSite;
+  const planLaunch = useMemo<(LatLon & { name?: string }) | null>(
+    () => (!launch ? null : siteOnly ? launchSite : launch),
+    [launch, siteOnly, launchSite],
+  );
+
   const buildRequest = useCallback((over?: Partial<PlannerRequest>): PlannerRequest | null => {
-    if (!launch) return null;
+    if (!planLaunch) return null;
     return {
-      mode, launch, startTime, aircraft, level,
+      mode, launch: planLaunch, startTime, aircraft, level,
       turnpoints: mode === 'route' ? turnpoints : undefined,
       closesLoop: mode === 'route' ? closesLoop : undefined,
       ...over,
     };
-  }, [mode, launch, startTime, aircraft, level, turnpoints, closesLoop]);
+  }, [mode, planLaunch, startTime, aircraft, level, turnpoints, closesLoop]);
 
   const run = useCallback(async (req: PlannerRequest) => {
     const seq = ++runSeq.current;
@@ -74,10 +94,11 @@ export function usePlanner(pilotToken: string | null) {
   // Re-run whenever the inputs change (and the route isn't still being placed).
   useEffect(() => {
     if (!active || !launch || !armed) return;
+    if (launchBlocked) { runSeq.current++; setResult(null); setLoading(false); return; }
     if (mode === 'route' && (placing || turnpoints.length === 0)) { setResult(null); return; }
     const req = buildRequest();
     if (req) void run(req);
-  }, [active, launch, armed, mode, aircraft, level, startTime, placing, turnpoints, closesLoop, buildRequest, run]);
+  }, [active, launch, launchBlocked, armed, mode, aircraft, level, startTime, placing, turnpoints, closesLoop, buildRequest, run]);
 
   const start = useCallback((at: LatLon & { name?: string }, time: number) => {
     setLaunch(at); setStartTime(time); setTurnpoints([]); setClosesLoop(false);
@@ -87,9 +108,10 @@ export function usePlanner(pilotToken: string | null) {
 
   /** The Plan pill: run with the chosen settings (Planned: finishes placing). */
   const go = useCallback(() => {
+    if (launchBlocked) return;
     if (mode === 'route') { if (!turnpoints.length) return; setPlacing(false); }
     setArmed(true);
-  }, [mode, turnpoints.length]);
+  }, [mode, turnpoints.length, launchBlocked]);
 
   const exit = useCallback(() => {
     runSeq.current++;
@@ -174,7 +196,7 @@ export function usePlanner(pilotToken: string | null) {
       const p = await api.get<SavedPlan>(`/api/planner/plans/shared/${encodeURIComponent(shareId)}`, pilotToken);
       const r = p.request;
       setLaunch(r.launch); setStartTime(r.startTime); setMode(r.mode);
-      setAircraftState(r.aircraft); if (r.level !== 'hg') setPgLevel(r.level);
+      setAircraftState(r.aircraft); { const l = normalizeLevel(r.level); if (l && l !== 'hg') setPgLevel(l); }
       setTurnpoints(r.turnpoints ?? []); setClosesLoop(!!r.closesLoop); setPlacing(false);
       setSaved(p); setArmed(true); setActive(true); setNotice(`Opened “${p.name}”`);
       return p;
@@ -196,7 +218,7 @@ export function usePlanner(pilotToken: string | null) {
   useEffect(() => { setSaved(s => (s && JSON.stringify(s.request.turnpoints ?? []) === JSON.stringify(mode === 'route' ? turnpoints : []) && s.request.mode === mode ? s : null)); }, [mode, turnpoints]);
 
   return {
-    active, armed, mode, aircraft, level, pgLevel, launch, startTime, turnpoints, closesLoop, placing,
+    active, armed, mode, aircraft, level, pgLevel, launch, planLaunch, launchSite, launchBlocked, startTime, turnpoints, closesLoop, placing,
     result, loading, error, scrub, saved, notice,
     start, go, exit, changeMode, tap, undo, clear, reverse, done, edit, closeLoop, setAircraft, setLevel, shiftStart,
     setScrub, setNotice, save, share, openShared, buildRequest, mine, setMine, listMine, deleteMine,

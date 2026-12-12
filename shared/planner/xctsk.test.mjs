@@ -34,7 +34,7 @@ const triangle = {
   launch,
   startTime: Date.UTC(2026, 11, 7, 1, 30, 0), // 01:30:00Z = 12:30 AEDT
   aircraft: "pg",
-  level: "pg45",
+  level: "pg5",
   turnpoints: [
     { lat: -36.85, lon: 147.05, name: "Tawonga" },
     { lat: -36.70, lon: 147.10, radiusM: 1000 },

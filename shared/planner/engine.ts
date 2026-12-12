@@ -17,7 +17,7 @@ import type {
 import { AIRSPACE_BUFFER_M, MAX_ALT_M, PG_LIMIT_M } from './types.js';
 import {
   AIRMASS_SINK_MS, CORE_FACTOR, DEFAULT_TP_RADIUS_M, GLIDERS, MIN_BAND_M, MIN_USABLE_CLIMB_MS,
-  SPACING_FACTOR, SPACING_MAX_M, SPACING_MIN_M, trimKmh,
+  SPACING_FACTOR, SPACING_MAX_M, SPACING_MIN_M, normalizeLevel, trimKmh,
   type GliderProfile,
 } from './gliders.js';
 import { bearingDeg, bearingOfVector, destination, distanceM, lerpLatLon, normDeg, offsetM, unitFromBearing } from './geo.js';
@@ -76,7 +76,11 @@ function rng(seed: number): () => number {
 
 /** Seed from the request, heading and day number, so one request always flies the same days. */
 function seedFor(req: PlannerRequest, heading: number, day: number): number {
-  const s = `${req.launch.lat.toFixed(5)},${req.launch.lon.toFixed(5)},${req.startTime},${req.aircraft},${req.level},${Math.round(heading)},${day}`;
+  // PG4 and PG5 fly identically, so they share the seed the combined 'pg45' level
+  // used: the same thermals, and old saved PG4-5 plans re-run unchanged.
+  const lv = normalizeLevel(req.level);
+  const seedLevel = lv === 'pg4' || lv === 'pg5' ? 'pg45' : req.level;
+  const s = `${req.launch.lat.toFixed(5)},${req.launch.lon.toFixed(5)},${req.startTime},${req.aircraft},${seedLevel},${Math.round(heading)},${day}`;
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
@@ -738,11 +742,12 @@ function stripForFan(run: FlightRun): FlightRun {
 
 // ─── 25 nm rule ──────────────────────────────────────────────────────────────
 
-// PG2-3 may not fly beyond 25 nm from launch. PG4-5 may (the PG4 cross-country
+// PG2-3 may not fly beyond 25 nm from launch. PG4 and PG5 may (the PG4 cross-country
 // exam permits it; Jon, 2026-12-10), so there is no check for them.
 const PG_LIMIT_TEXT: Record<PilotLevel, string | null> = {
   pg23: 'Beyond 25 nm from launch: not allowed for PG2-3 pilots',
-  pg45: null,
+  pg4: null,
+  pg5: null,
   hg: 'Goes beyond 25 nm from launch',
 };
 
@@ -776,12 +781,14 @@ function assumptions(ctx: Ctx): Record<string, string | number> {
     airspaceBuffer: '200 ft',
     maxAltitude: '10,000 ft AMSL',
     cloudRule: '1,000 ft below cu base above 3,000 ft AMSL and 1,000 ft AGL, else just below base',
-    pgLimit: '25 nm from launch for PG2-3; no limit for PG4-5',
+    pgLimit: '25 nm from launch for PG2-3; no limit for PG4 and PG5',
+    launchRule: 'PG2-3 and PG4 launch from a flying site; PG5 and HG anywhere the pilot judges safe',
   };
 }
 
 function makeCtx(env: PlannerEnv, req: PlannerRequest): Ctx {
-  const level: PilotLevel = req.aircraft === 'hg' ? 'hg' : (req.level === 'hg' ? 'pg45' : req.level);
+  const n = normalizeLevel(req.level);
+  const level: PilotLevel = req.aircraft === 'hg' ? 'hg' : (n && n !== 'hg' ? n : 'pg5');
   const g = GLIDERS[level];
   return { env, req, level, g, polar: fitPolar(g), launch: { lat: req.launch.lat, lon: req.launch.lon } };
 }
@@ -928,4 +935,4 @@ export function simulatePlan(env: PlannerEnv, req: PlannerRequest): PlannerResul
 }
 
 /** Wind at launch (100 m AGL) above which the plan warns, km/h, by level. */
-const STRONG_WIND_KMH: Record<PilotLevel, number> = { pg23: 20, pg45: 30, hg: 40 };
+const STRONG_WIND_KMH: Record<PilotLevel, number> = { pg23: 20, pg4: 30, pg5: 30, hg: 40 };

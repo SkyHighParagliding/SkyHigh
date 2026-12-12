@@ -9,8 +9,10 @@
  */
 
 export type Aircraft = 'pg' | 'hg';
-/** Pilot level. PG only; hang gliders have one set of values ('hg'). */
-export type PilotLevel = 'pg23' | 'pg45' | 'hg';
+/** Pilot level. PG only; hang gliders have one set of values ('hg').
+ *  PG2-3 and PG4 launch only from a flying site; PG5 anywhere they judge safe.
+ *  Saved plans from before 12 Dec 2026 may say 'pg45': read it with normalizeLevel. */
+export type PilotLevel = 'pg23' | 'pg4' | 'pg5' | 'hg';
 export type PlanMode = 'max' | 'route';
 
 export interface LatLon { lat: number; lon: number }

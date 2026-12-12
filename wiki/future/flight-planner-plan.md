@@ -370,3 +370,16 @@ Now the panel opens with nothing run: choose Max Dist / Planned, PG / HG, level 
 then press **Plan max distance** (or **Plan this route**, which replaces Done while
 placing the first time). After that first run, changes re-run as before. Shared plan links
 run at once. State: `armed` + `go()` in `usePlanner`.
+
+### PG2-3 | PG4 | PG5, and site-only launches (2026-12-12)
+
+Jon: separate PG5 from PG4; PG2-4 launch only from sites, PG5 anywhere they judge safe.
+- Levels are now `pg23 | pg4 | pg5 | hg`. PG4 and PG5 fly identically (same glider values,
+  same thermal seed as the old `pg45`, no 25 nm limit); they differ only in where they launch.
+- Old saved/shared plans and old browsers say `pg45`: `normalizeLevel` reads it as PG5
+  (those plans had no launch limit), and they re-run unchanged.
+- PG2-3 / PG4: the launch must be within `LAUNCH_SITE_RADIUS_M` (2 km) of a site on the
+  Flying Sites map, and the plan launches from the site's own point and name. Otherwise
+  the panel says so in place of the Plan pill and nothing runs. PG5 and HG launch from
+  the tapped point. The site popup has its own Plan button.
+- The rule is in the browser only (the server doesn't know the site list).

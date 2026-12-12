@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import asyncHandler from "../utils/asyncHandler.js";
 import createLogger from "../utils/logger.js";
 import { simulatePlan } from "../../shared/planner/engine.js";
+import { normalizeLevel } from "../../shared/planner/gliders.js";
 import type { PlannerRequest, Turnpoint } from "../../shared/planner/types.js";
 import { buildPlannerEnv, PlannerDataError } from "./env.js";
 
@@ -41,7 +42,10 @@ export function parsePlannerRequest(b: any): PlannerRequest | string {
   if (b.aircraft !== "pg" && b.aircraft !== "hg") return "aircraft must be 'pg' or 'hg'";
   let level = b.level;
   if (b.aircraft === "hg") level = "hg";
-  else if (level !== "pg23" && level !== "pg45") return "level must be 'pg23' or 'pg45' for a paraglider";
+  else {
+    level = normalizeLevel(level);
+    if (!level || level === "hg") return "level must be 'pg23', 'pg4' or 'pg5' for a paraglider";
+  }
   const now = Date.now();
   if (!isNum(b.startTime) || b.startTime < now - 6 * 3600_000 || b.startTime > now + 4 * 86400_000) {
     return "startTime must be epoch ms within the last 6 hours or the next 4 days";

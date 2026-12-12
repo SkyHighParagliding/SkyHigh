@@ -4,6 +4,7 @@ import { query, queryOne, execute } from "../pg.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { requirePilotAuth, optionalPilotAuth } from "../routes/pilotAuth.js";
 import type { PlannerRequest, SavedPlan, Turnpoint } from "../../shared/planner/types.js";
+import { normalizeLevel } from "../../shared/planner/gliders.js";
 
 /**
  * Saved / shared flight plans, mounted under /api/planner.
@@ -62,14 +63,15 @@ export function validatePlannerRequest(r: any): PlannerRequest {
   if (JSON.stringify(r).length > MAX_REQUEST_JSON) throw new BadRequest("request is too large");
   if (r.mode !== "max" && r.mode !== "route") throw new BadRequest("request.mode must be max or route");
   if (r.aircraft !== "pg" && r.aircraft !== "hg") throw new BadRequest("request.aircraft must be pg or hg");
-  if (!["pg23", "pg45", "hg"].includes(r.level)) throw new BadRequest("request.level must be pg23, pg45 or hg");
+  const level = normalizeLevel(r.level);
+  if (!level) throw new BadRequest("request.level must be pg23, pg4, pg5 or hg");
   if (!isNum(r.startTime) || r.startTime <= 0) throw new BadRequest("request.startTime must be epoch ms");
 
   const launch: PlannerRequest["launch"] = latLon(r.launch, "request.launch");
   const launchName = optName(r.launch.name, "Launch name");
   if (launchName) launch.name = launchName;
 
-  const out: PlannerRequest = { mode: r.mode, launch, startTime: r.startTime, aircraft: r.aircraft, level: r.level };
+  const out: PlannerRequest = { mode: r.mode, launch, startTime: r.startTime, aircraft: r.aircraft, level };
 
   if (r.turnpoints !== undefined && r.turnpoints !== null) {
     if (!Array.isArray(r.turnpoints)) throw new BadRequest("request.turnpoints must be a list");

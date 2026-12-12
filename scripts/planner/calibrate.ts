@@ -5,7 +5,7 @@
  * Open-Meteo, terrain from AWS tiles, airspace from server/data.
  *
  *   curl --compressed https://skyhighparagliding.org.au/api/weather/thermal-overlay -o overlay.json
- *   npx tsx scripts/planner/calibrate.ts overlay.json scripts/planner/ausrasp-2026-12-11.json [pg45|pg23]
+ *   npx tsx scripts/planner/calibrate.ts overlay.json scripts/planner/ausrasp-2026-12-11.json [pg5|pg4|pg23]
  *
  * The overlay must cover the reference dates (it holds ~3 days from its fetch).
  * See wiki/future/flight-planner-plan.md ("Calibration").
@@ -19,10 +19,10 @@ import type { PilotLevel } from "../../shared/planner/types.js";
 
 const [overlayPath, refPath, levelArg] = process.argv.slice(2);
 if (!overlayPath || !refPath) {
-  console.error("usage: calibrate.ts <overlay.json> <reference.json> [pg45|pg23]");
+  console.error("usage: calibrate.ts <overlay.json> <reference.json> [pg5|pg4|pg23]");
   process.exit(2);
 }
-const level = (levelArg ?? "pg45") as PilotLevel;
+const level = (levelArg ?? "pg5") as PilotLevel;
 const overlay = JSON.parse(readFileSync(overlayPath, "utf8"));
 const ref = JSON.parse(readFileSync(refPath, "utf8")) as {
   launches: Record<string, [number, number]>;

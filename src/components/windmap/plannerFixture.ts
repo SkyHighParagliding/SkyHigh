@@ -195,7 +195,7 @@ export function makeRouteFixture(): PlannerResult {
   for (const tp of FIXTURE_TURNPOINTS) { task += distM(prev, tp); prev = tp; }
   return {
     request: {
-      mode: 'route', launch: FIXTURE_LAUNCH, startTime: FIXTURE_START, aircraft: 'pg', level: 'pg45',
+      mode: 'route', launch: FIXTURE_LAUNCH, startTime: FIXTURE_START, aircraft: 'pg', level: 'pg5',
       turnpoints: FIXTURE_TURNPOINTS, closesLoop: true,
     },
     best: stripReached(run),

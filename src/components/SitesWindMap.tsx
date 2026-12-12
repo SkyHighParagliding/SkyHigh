@@ -34,6 +34,7 @@ import { OVERCAST_SUPPRESS_MIN } from './windmap/thermalRenderer';
 import { ThermalStrengthLegend } from './windmap/ThermalLegend';
 import { precipDescription } from '@/lib/precip';
 import { haversineDistance } from '@/lib/utils';
+import { LAUNCH_SITE_RADIUS_M } from '../../shared/planner/gliders';
 import { airspaceAt, airspaceLabel, airspacesAt } from '@/lib/airspaceConflict';
 import { isSiteguideMarking } from '@/lib/xcMapUtils';
 import { markingsAt, MARKING_KINDS } from '@/lib/siteguideMarkings';
@@ -1002,7 +1003,17 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
 
   // ── Flight planner (wiki/future/flight-planner-plan.md) ─────────────────
   const { token: pilotToken } = usePilotAuth();
-  const planner = usePlanner(pilotToken);
+  // PG2-3 / PG4 launch only from a flying site: the nearest listed site within
+  // LAUNCH_SITE_RADIUS_M of the tapped point (usePlanner snaps the launch to it).
+  const plannerSiteNear = useCallback((p: { lat: number; lon: number }) => {
+    let best: SiteMarker | null = null, bestKm = Infinity;
+    for (const s of sites) {
+      const km = haversineDistance(p.lat, p.lon, s.lat, s.lon);
+      if (km < bestKm) { bestKm = km; best = s; }
+    }
+    return best && bestKm * 1000 <= LAUNCH_SITE_RADIUS_M ? { lat: best.lat, lon: best.lon, name: best.name } : null;
+  }, [sites]);
+  const planner = usePlanner(pilotToken, plannerSiteNear);
   const plannerRef = useRef(planner);
   plannerRef.current = planner;
   const [plannerQr, setPlannerQr] = useState<string | null>(null);
@@ -1011,7 +1022,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
   const plannerTapRef = useRef<((lat: number, lon: number) => boolean) | null>(null);
   plannerTapRef.current = planner.active ? (lat: number, lon: number) => {
     const p = plannerRef.current;
-    const L = p.launch;
+    const L = p.planLaunch ?? p.launch;
     let near = false;
     if (L) {
       const z = liveViewRef.current?.zoom ?? 10;
@@ -1035,7 +1046,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     return p.tap(lat, lon, near);
   } : null;
   plannerDrawRef.current = planner.active ? (c: MapRenderContext) => drawPlanner(c, {
-    result: planner.result, draftTurnpoints: planner.turnpoints, launch: planner.launch,
+    result: planner.result, draftTurnpoints: planner.turnpoints, launch: planner.planLaunch ?? planner.launch,
     mode: planner.mode, level: planner.level, aircraft: planner.aircraft, hover: planner.scrub, closesLoop: planner.closesLoop,
     use24h, placing: planner.placing,
   }) : null;
@@ -1054,9 +1065,9 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
     scrubHourRef.current = null;
     goToTime(t, 0);
   }, [goToTime]);
-  const startPlanner = useCallback((lat: number, lon: number) => {
+  const startPlanner = useCallback((lat: number, lon: number, name?: string) => {
     scrubHourRef.current = null;
-    plannerRef.current.start({ lat, lon }, currentTime);
+    plannerRef.current.start(name ? { lat, lon, name } : { lat, lon }, currentTime);
     dismissReadingRef.current();
     setSelectedStation(null);
     setSelectedSite(null);
@@ -1478,6 +1489,14 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
                   Navigate
                 </a>
               )}
+              <button
+                onClick={() => startPlanner(selectedSite.site.lat, selectedSite.site.lon, selectedSite.site.name)}
+                className="flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                title="Flight planner from this site, at the map's time"
+                data-site-plan-button
+              >
+                <Route className="w-3 h-3" /> Plan
+              </button>
             </div>
             {isAuthenticated && viewMode !== 'thermal' && (
               <div className="mt-1.5 pt-1.5 border-t border-border-subtle">
@@ -1536,7 +1555,8 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               aircraft={planner.aircraft} onAircraftChange={planner.setAircraft}
               level={planner.level} onLevelChange={planner.setLevel}
               result={planner.result} loading={planner.loading} error={planner.error}
-              launch={planner.launch} startTime={planner.startTime} onShiftStart={shiftPlannerStart}
+              launch={planner.planLaunch ?? planner.launch} startTime={planner.startTime} onShiftStart={shiftPlannerStart}
+              launchBlocked={planner.launchBlocked}
               placing={planner.placing} draftTurnpoints={planner.turnpoints} closesLoop={planner.closesLoop}
               onUndo={planner.undo} onClear={planner.clear} onReverse={planner.reverse} onDone={planner.done} onCloseLoop={planner.closeLoop}
               armed={planner.armed} onGo={planner.go}

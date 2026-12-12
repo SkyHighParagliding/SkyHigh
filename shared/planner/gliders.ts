@@ -68,6 +68,20 @@ const HG_POLAR: GliderProfile['polar'] = [
   { speedKmh: 70, sinkMs: 2.5 },
 ];
 
+/** PG4 and PG5 fly the same (they differ in where they may launch). */
+const PG_ADVANCED: Omit<GliderProfile, 'label'> = {
+  polar: PG_POLAR,
+  maxSpeedKmh: 50,
+  circlingSinkMs: 1.1,
+  climbShare: 0.70,
+  leaveClimbMs: 0.8,
+  macCready: null,
+  landDecisionAgl: 250,
+  terrainClearance: 120,
+  minThermalAgl: 125,
+  searchS: 90,
+};
+
 export const GLIDERS: Record<PilotLevel, GliderProfile> = {
   pg23: {
     label: 'PG2-3 (EN-B)',
@@ -82,19 +96,8 @@ export const GLIDERS: Record<PilotLevel, GliderProfile> = {
     minThermalAgl: 200,
     searchS: 120,
   },
-  pg45: {
-    label: 'PG4-5 (EN-B)',
-    polar: PG_POLAR,
-    maxSpeedKmh: 50,
-    circlingSinkMs: 1.1,
-    climbShare: 0.70,
-    leaveClimbMs: 0.8,
-    macCready: null,
-    landDecisionAgl: 250,
-    terrainClearance: 120,
-    minThermalAgl: 125,
-    searchS: 90,
-  },
+  pg4: { ...PG_ADVANCED, label: 'PG4 (EN-B)' },
+  pg5: { ...PG_ADVANCED, label: 'PG5 (EN-B)' },
   hg: {
     label: 'Hang glider (mid level)',
     polar: HG_POLAR,
@@ -112,3 +115,18 @@ export const GLIDERS: Record<PilotLevel, GliderProfile> = {
 
 /** Trim speed of a profile, km/h (the middle polar point). */
 export const trimKmh = (g: GliderProfile) => g.polar[1].speedKmh;
+
+/** A level from a request or a saved plan; the old combined 'pg45' reads as PG5
+ *  (those plans were made with no launch limit). null = not a level. */
+export function normalizeLevel(l: unknown): PilotLevel | null {
+  if (l === 'pg45') return 'pg5';
+  return l === 'pg23' || l === 'pg4' || l === 'pg5' || l === 'hg' ? l : null;
+}
+
+/** PG2-3 and PG4 launch only from a flying site (Jon, 12 Dec 2026); PG5 and HG anywhere. */
+export function launchMustBeSite(aircraft: 'pg' | 'hg', level: PilotLevel): boolean {
+  return aircraft === 'pg' && (level === 'pg23' || level === 'pg4');
+}
+
+/** A launch this close to a listed site counts as that site (and snaps to it). */
+export const LAUNCH_SITE_RADIUS_M = 2000;

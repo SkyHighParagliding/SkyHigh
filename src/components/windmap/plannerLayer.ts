@@ -18,7 +18,7 @@ export interface PlannerDrawState {
   launch: LatLon | null;
   mode: PlanMode;
   level: PilotLevel;
-  /** 'pg' or 'hg': PG4-5 has no 25 nm limit, so no circle. */
+  /** 'pg' or 'hg': PG4 and PG5 have no 25 nm limit, so no circle. */
   aircraft?: 'pg' | 'hg';
   /** Profile ↔ map scrub marker. */
   hover: LatLon | null;
@@ -53,8 +53,8 @@ export function drawPlanner(c: MapRenderContext, s: PlannerDrawState) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // ── 25 nm circle (PG2-3 limit; not PG4-5, who may fly beyond it) ─────────
-  if (!(s.aircraft !== 'hg' && s.level === 'pg45')) {
+  // ── 25 nm circle (PG2-3 limit; not PG4 or PG5, who may fly beyond it) ───
+  if (!(s.aircraft !== 'hg' && (s.level === 'pg4' || s.level === 'pg5'))) {
     const ring = circlePts(P, launch, PG_LIMIT_M, 96);
     if (ring.length > 2) {
       strokePoly(ctx, ring, true, 3.5, HALO, [8, 6]);

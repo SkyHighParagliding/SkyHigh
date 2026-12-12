@@ -26,7 +26,7 @@ export interface PlannerPanelProps {
   /** PG | HG. HG hides the level pill (one set of values). */
   aircraft: Aircraft;
   onAircraftChange: (a: Aircraft) => void;
-  /** PG2-3 | PG4-5 (ignored when aircraft is 'hg'). */
+  /** PG2-3 | PG4 | PG5 (ignored when aircraft is 'hg'). */
   level: PilotLevel;
   onLevelChange: (l: PilotLevel) => void;
 
@@ -53,6 +53,8 @@ export interface PlannerPanelProps {
   onReverse: () => void;
   /** Finish placing (route already run once: re-runs). */
   onDone: () => void;
+  /** PG2-3 / PG4 with no flying site at the tapped point: say so instead of the Plan pill. */
+  launchBlocked?: boolean;
   /** The pilot has pressed the Plan pill (until then nothing runs). */
   armed: boolean;
   /** The Plan pill: run with the chosen settings (Planned: also finishes placing). */
@@ -155,7 +157,7 @@ export default function PlannerPanel(p: PlannerPanelProps) {
         <Seg value={mode} onChange={p.onModeChange} options={[['max', 'Max Dist'], ['route', 'Planned']]} />
         <Seg value={p.aircraft} onChange={p.onAircraftChange} options={[['pg', 'PG'], ['hg', 'HG']]} title="Paraglider or hang glider" />
         {p.aircraft === 'pg' && (
-          <Seg value={p.level === 'hg' ? 'pg23' : p.level} onChange={p.onLevelChange} options={[['pg23', 'PG2-3'], ['pg45', 'PG4-5']]} title="Pilot level" />
+          <Seg value={p.level === 'hg' ? 'pg23' : p.level} onChange={p.onLevelChange} options={[['pg23', 'PG2-3'], ['pg4', 'PG4'], ['pg5', 'PG5']]} title="Pilot level: PG2-3 and PG4 launch from a flying site; PG5 anywhere they judge safe" />
         )}
       </div>
       <button onClick={p.onExit} className="absolute top-1.5 right-1.5 p-1 text-white/60 hover:text-white" aria-label="Exit planner" data-planner-exit>
@@ -209,7 +211,7 @@ export default function PlannerPanel(p: PlannerPanelProps) {
               </button>
             )}
           </div>
-          {!p.armed && (
+          {!p.armed && !p.launchBlocked && (
             <button className={`${GO_PILL} mt-2`} onClick={p.onGo} disabled={!p.draftTurnpoints.length} data-planner-go>
               Plan this route
             </button>
@@ -218,7 +220,13 @@ export default function PlannerPanel(p: PlannerPanelProps) {
       )}
 
       {/* ── Plan pill: nothing runs until pressed, so the settings above can be chosen first ── */}
-      {!p.armed && !(route && p.placing) && (
+      {p.launchBlocked && (
+        <div className="mt-1.5 border-t border-white/10 pt-2 text-amber-400 leading-snug" style={{ fontSize: 12 }} data-planner-blocked>
+          PG2-3 and PG4 pilots launch from a flying site, and this point isn't at one.
+          Close the planner and tap a site, or choose PG5 to launch here.
+        </div>
+      )}
+      {!p.armed && !p.launchBlocked && !(route && p.placing) && (
         <div className="mt-1.5 border-t border-white/10 pt-2">
           <div className="text-white/60 leading-snug mb-1.5">Choose the type, glider, level and launch time above, then:</div>
           <button className={GO_PILL} onClick={p.onGo} disabled={route && !p.draftTurnpoints.length} data-planner-go>

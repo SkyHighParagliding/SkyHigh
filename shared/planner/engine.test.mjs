@@ -35,7 +35,7 @@ function mkEnv(o = {}) {
   };
 }
 
-const req = (extra = {}) => ({ mode: 'max', launch: LAUNCH, startTime: START, aircraft: 'pg', level: 'pg45', ...extra });
+const req = (extra = {}) => ({ mode: 'max', launch: LAUNCH, startTime: START, aircraft: 'pg', level: 'pg5', ...extra });
 
 function checkRun(run, env, label) {
   const p = run.path;
@@ -224,12 +224,12 @@ test('5b: open route to a point downwind reaches goal', () => {
 });
 
 // ── (6) Pilot level ──────────────────────────────────────────────────────────
-test('6: PG4-5 goes at least as far as PG2-3', () => {
+test('6: PG5 goes at least as far as PG2-3', () => {
   const a = simulatePlan(env1, req({ level: 'pg23' }));
-  const b = simulatePlan(env1, req({ level: 'pg45' }));
+  const b = simulatePlan(env1, req({ level: 'pg5' }));
   checkResult(a, env1, 't6a');
   assert.ok(b.best.straightDist >= a.best.straightDist, `${b.best.straightDist} vs ${a.best.straightDist}`);
-  console.log(`     PG2-3 ${(a.best.straightDist / 1000).toFixed(1)} km, PG4-5 ${(b.best.straightDist / 1000).toFixed(1)} km`);
+  console.log(`     PG2-3 ${(a.best.straightDist / 1000).toFixed(1)} km, PG5 ${(b.best.straightDist / 1000).toFixed(1)} km`);
   const hg = simulatePlan(env1, req({ aircraft: 'hg', level: 'pg23' }));
   checkResult(hg, env1, 't6hg');
   assert.ok(hg.assumptions.glider.startsWith('Hang glider'));
@@ -252,10 +252,12 @@ test('7: no usable thermals ⇒ warning and a single glide', () => {
 });
 
 // ── (8) 25 nm warnings ───────────────────────────────────────────────────────
-test('8: 25 nm warning text by level (none for PG4-5)', () => {
-  const pg45 = simulatePlan(env1, req({ level: 'pg45' }));
-  assert.ok(pg45.best.straightDist > PG_LIMIT_M);
-  assert.ok(!pg45.warnings.some(x => x.kind === 'pg-limit-25nm'), 'no 25 nm warning for PG4-5');
+test('8: 25 nm warning text by level (none for PG4, PG5, or old PG4-5 plans)', () => {
+  for (const level of ['pg4', 'pg5', 'pg45']) {
+    const r = simulatePlan(env1, req({ level }));
+    assert.ok(r.best.straightDist > PG_LIMIT_M);
+    assert.ok(!r.warnings.some(x => x.kind === 'pg-limit-25nm'), `no 25 nm warning for ${level}`);
+  }
   const cases = [
     [{ level: 'pg23' }, 'Beyond 25 nm from launch: not allowed for PG2-3 pilots'],
     [{ aircraft: 'hg', level: 'hg' }, 'Goes beyond 25 nm from launch'],
@@ -303,6 +305,12 @@ test('10: crosswind leg: the pilot allows for drift; too much drift warns', () =
   const b = fly(8, 1.8);
   assert.equal(b.spread.goals, 0);
   assert.ok(b.warnings.some(w => w.kind === 'into-wind' && w.message.startsWith('Wind drift')), 'drift warning');
+});
+
+test('11: PG4, PG5 and old PG4-5 (pg45) plans fly the same', () => {
+  const [a, b, c] = ['pg4', 'pg5', 'pg45'].map(level => simulatePlan(env1, req({ level })));
+  assert.equal(a.best.straightDist, b.best.straightDist);
+  assert.equal(b.best.straightDist, c.best.straightDist);
 });
 
 console.log(`\nplanner engine: ${passed} tests passed`);
