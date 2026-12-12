@@ -76,8 +76,8 @@ function rng(seed: number): () => number {
 
 /** Seed from the request, heading and day number, so one request always flies the same days. */
 function seedFor(req: PlannerRequest, heading: number, day: number): number {
-  // PG4 and PG5 fly identically, so they share the seed the combined 'pg45' level
-  // used: the same thermals, and old saved PG4-5 plans re-run unchanged.
+  // PG4 and PG5 share the seed the combined 'pg45' level used: the same thermals,
+  // so the two levels compare like for like (old PG4-5 plans now fly as PG5).
   const lv = normalizeLevel(req.level);
   const seedLevel = lv === 'pg4' || lv === 'pg5' ? 'pg45' : req.level;
   const s = `${req.launch.lat.toFixed(5)},${req.launch.lon.toFixed(5)},${req.startTime},${req.aircraft},${seedLevel},${Math.round(heading)},${day}`;

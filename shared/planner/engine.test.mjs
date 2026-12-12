@@ -307,10 +307,11 @@ test('10: crosswind leg: the pilot allows for drift; too much drift warns', () =
   assert.ok(b.warnings.some(w => w.kind === 'into-wind' && w.message.startsWith('Wind drift')), 'drift warning');
 });
 
-test('11: PG4, PG5 and old PG4-5 (pg45) plans fly the same', () => {
-  const [a, b, c] = ['pg4', 'pg5', 'pg45'].map(level => simulatePlan(env1, req({ level })));
-  assert.equal(a.best.straightDist, b.best.straightDist);
-  assert.equal(b.best.straightDist, c.best.straightDist);
+test('11: gliders by level: PG2-3 ≤ PG4 ≤ PG5; old PG4-5 (pg45) plans fly as PG5', () => {
+  const [l23, l4, l5, old] = ['pg23', 'pg4', 'pg5', 'pg45'].map(level => simulatePlan(env1, req({ level })));
+  console.log(`     PG2-3 ${(l23.best.straightDist / 1000).toFixed(1)} km, PG4 ${(l4.best.straightDist / 1000).toFixed(1)} km, PG5 ${(l5.best.straightDist / 1000).toFixed(1)} km`);
+  assert.ok(l23.best.straightDist <= l4.best.straightDist && l4.best.straightDist <= l5.best.straightDist);
+  assert.equal(old.best.straightDist, l5.best.straightDist);
 });
 
 console.log(`\nplanner engine: ${passed} tests passed`);

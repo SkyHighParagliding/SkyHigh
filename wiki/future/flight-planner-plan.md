@@ -374,10 +374,14 @@ run at once. State: `armed` + `go()` in `usePlanner`.
 ### PG2-3 | PG4 | PG5, and site-only launches (2026-12-12)
 
 Jon: separate PG5 from PG4; PG2-4 launch only from sites, PG5 anywhere they judge safe.
-- Levels are now `pg23 | pg4 | pg5 | hg`. PG4 and PG5 fly identically (same glider values,
-  same thermal seed as the old `pg45`, no 25 nm limit); they differ only in where they launch.
+- Levels are now `pg23 | pg4 | pg5 | hg`. PG4 and PG5 share pilot behaviour, the thermal seed
+  of the old `pg45` and no 25 nm limit.
+- Gliders by level (Jon, same day): PG2-3 low EN-B (29/1.05, 36/1.15, 48/1.9; half bar 42 km/h),
+  PG4 high EN-B (30/1.0, 38/1.1, 53/2.1), PG5 EN-C/D (31/0.95, 39/1.05, 57/2.2). km/h / m/s,
+  typical class figures. The 10 Dec calibration (DECISION-028) used one EN-B polar
+  (30/1.0, 37/1.1, 50/2.0) for all PG: PG4/PG5 now go a little further than calibrated.
 - Old saved/shared plans and old browsers say `pg45`: `normalizeLevel` reads it as PG5
-  (those plans had no launch limit), and they re-run unchanged.
+  (those plans had no launch limit); they now fly the PG5 glider.
 - PG2-3 / PG4: the launch must be within `LAUNCH_SITE_RADIUS_M` (2 km) of a site on the
   Flying Sites map, and the plan launches from the site's own point and name. Otherwise
   the panel says so in place of the Plan pill and nothing runs. PG5 and HG launch from

@@ -56,10 +56,23 @@ export const MIN_USABLE_CLIMB_MS = 0.3;
 /** Default turnpoint cylinder, m. */
 export const DEFAULT_TP_RADIUS_M = 400;
 
-const PG_POLAR: GliderProfile['polar'] = [
+// Paraglider polars by pilot level (Jon, 12 Dec 2026): PG2-3 fly low EN-B,
+// PG4 high EN-B, PG5 EN-C/D. Typical published figures for each class, rounded;
+// glide at trim (still air) ≈ 8.7, 9.6 and 10.3.
+const PG_LOW_B: GliderProfile['polar'] = [
+  { speedKmh: 29, sinkMs: 1.05 },
+  { speedKmh: 36, sinkMs: 1.15 },
+  { speedKmh: 48, sinkMs: 1.9 },
+];
+const PG_HIGH_B: GliderProfile['polar'] = [
   { speedKmh: 30, sinkMs: 1.0 },
-  { speedKmh: 37, sinkMs: 1.1 },
-  { speedKmh: 50, sinkMs: 2.0 },
+  { speedKmh: 38, sinkMs: 1.1 },
+  { speedKmh: 53, sinkMs: 2.1 },
+];
+const PG_C_D: GliderProfile['polar'] = [
+  { speedKmh: 31, sinkMs: 0.95 },
+  { speedKmh: 39, sinkMs: 1.05 },
+  { speedKmh: 57, sinkMs: 2.2 },
 ];
 
 const HG_POLAR: GliderProfile['polar'] = [
@@ -68,10 +81,8 @@ const HG_POLAR: GliderProfile['polar'] = [
   { speedKmh: 70, sinkMs: 2.5 },
 ];
 
-/** PG4 and PG5 fly the same (they differ in where they may launch). */
-const PG_ADVANCED: Omit<GliderProfile, 'label'> = {
-  polar: PG_POLAR,
-  maxSpeedKmh: 50,
+/** PG4 and PG5 pilot behaviour; their gliders (polar, top speed) differ. */
+const PG_ADVANCED: Omit<GliderProfile, 'label' | 'polar' | 'maxSpeedKmh'> = {
   circlingSinkMs: 1.1,
   climbShare: 0.70,
   leaveClimbMs: 0.8,
@@ -84,9 +95,9 @@ const PG_ADVANCED: Omit<GliderProfile, 'label'> = {
 
 export const GLIDERS: Record<PilotLevel, GliderProfile> = {
   pg23: {
-    label: 'PG2-3 (EN-B)',
-    polar: PG_POLAR,
-    maxSpeedKmh: (37 + 50) / 2, // half bar
+    label: 'PG2-3 (low EN-B)',
+    polar: PG_LOW_B,
+    maxSpeedKmh: (36 + 48) / 2, // half bar
     circlingSinkMs: 1.1,
     climbShare: 0.55,
     leaveClimbMs: 0.5,
@@ -96,8 +107,8 @@ export const GLIDERS: Record<PilotLevel, GliderProfile> = {
     minThermalAgl: 200,
     searchS: 120,
   },
-  pg4: { ...PG_ADVANCED, label: 'PG4 (EN-B)' },
-  pg5: { ...PG_ADVANCED, label: 'PG5 (EN-B)' },
+  pg4: { ...PG_ADVANCED, label: 'PG4 (high EN-B)', polar: PG_HIGH_B, maxSpeedKmh: 53 },
+  pg5: { ...PG_ADVANCED, label: 'PG5 (EN-C/D)', polar: PG_C_D, maxSpeedKmh: 57 },
   hg: {
     label: 'Hang glider (mid level)',
     polar: HG_POLAR,
