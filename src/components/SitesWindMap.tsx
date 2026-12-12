@@ -1535,6 +1535,7 @@ export function SitesWindMapProto({ sites, isAuthenticated, zoomSetpoints, focus
               launch={planner.launch} startTime={planner.startTime} onShiftStart={shiftPlannerStart}
               placing={planner.placing} draftTurnpoints={planner.turnpoints} closesLoop={planner.closesLoop}
               onUndo={planner.undo} onClear={planner.clear} onReverse={planner.reverse} onDone={planner.done} onCloseLoop={planner.closeLoop}
+              armed={planner.armed} onGo={planner.go}
               onEditRoute={planner.edit}
               onExit={exitPlanner}
               onScrub={handlePlannerScrub} scrub={planner.scrub}

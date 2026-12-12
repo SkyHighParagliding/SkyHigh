@@ -51,8 +51,12 @@ export interface PlannerPanelProps {
   onUndo: () => void;
   onClear: () => void;
   onReverse: () => void;
-  /** Finish placing → run the plan. */
+  /** Finish placing (route already run once: re-runs). */
   onDone: () => void;
+  /** The pilot has pressed the Plan pill (until then nothing runs). */
+  armed: boolean;
+  /** The Plan pill: run with the chosen settings (Planned: also finishes placing). */
+  onGo: () => void;
   /** Finish the route back at the launch (closed loop), for when the launch is off screen. */
   onCloseLoop?: () => void;
   /** Route mode with a result: go back to editing the turnpoints. */
@@ -81,6 +85,7 @@ export interface PlannerPanelProps {
 }
 
 const FS = { fontSize: 15 };
+const GO_PILL = 'h-8 px-4 rounded-full bg-sky-500 hover:bg-sky-400 active:bg-sky-600 text-white text-[13px] font-semibold shadow disabled:opacity-30 disabled:pointer-events-none';
 const PILL = 'h-6 px-2.5 rounded-full bg-white/10 hover:bg-white/20 active:bg-sky-500/40 text-[11px] font-semibold text-sky-400 disabled:opacity-30 disabled:pointer-events-none';
 
 function Seg<T extends string>({ value, options, onChange, title }: {
@@ -194,14 +199,31 @@ export default function PlannerPanel(p: PlannerPanelProps) {
             <button className={PILL} onClick={p.onClear} disabled={!p.draftTurnpoints.length}>Clear</button>
             <button className={PILL} onClick={p.onReverse} disabled={p.draftTurnpoints.length < 2}>Reverse</button>
             {p.onCloseLoop && <button className={PILL} onClick={p.onCloseLoop} disabled={!p.draftTurnpoints.length} title="Finish the route back at the launch">Back to launch</button>}
-            <button
-              className={`${PILL} !bg-sky-500 !text-white hover:!bg-sky-400`}
-              onClick={p.onDone}
-              disabled={!p.draftTurnpoints.length}
-            >
-              Done
-            </button>
+            {p.armed && (
+              <button
+                className={`${PILL} !bg-sky-500 !text-white hover:!bg-sky-400`}
+                onClick={p.onDone}
+                disabled={!p.draftTurnpoints.length}
+              >
+                Done
+              </button>
+            )}
           </div>
+          {!p.armed && (
+            <button className={`${GO_PILL} mt-2`} onClick={p.onGo} disabled={!p.draftTurnpoints.length} data-planner-go>
+              Plan this route
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ── Plan pill: nothing runs until pressed, so the settings above can be chosen first ── */}
+      {!p.armed && !(route && p.placing) && (
+        <div className="mt-1.5 border-t border-white/10 pt-2">
+          <div className="text-white/60 leading-snug mb-1.5">Choose the type, glider, level and launch time above, then:</div>
+          <button className={GO_PILL} onClick={p.onGo} disabled={route && !p.draftTurnpoints.length} data-planner-go>
+            {route ? 'Plan this route' : 'Plan max distance'}
+          </button>
         </div>
       )}
 

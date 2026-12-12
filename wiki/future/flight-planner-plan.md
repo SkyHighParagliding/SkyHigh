@@ -362,3 +362,11 @@ would reach above its limit (floor − 200 ft) and the pilot loses height on the
 Climbing: a drift that would carry the pilot under a lower floor stops the climb at it.
 Warning "Descends to stay under …". Engine test 2b. Prod data 12 Dec 12:00 Flowerdale:
 before, a fan flight was 399 m inside R360E; after, 0 m over any floor.
+
+### Plan pill (2026-12-12)
+
+Jon: pressing Plan ran Max Dist straight away, with no chance to pick Planned or the time.
+Now the panel opens with nothing run: choose Max Dist / Planned, PG / HG, level and ±1h,
+then press **Plan max distance** (or **Plan this route**, which replaces Done while
+placing the first time). After that first run, changes re-run as before. Shared plan links
+run at once. State: `armed` + `go()` in `usePlanner`.

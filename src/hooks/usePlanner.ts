@@ -7,8 +7,10 @@ import { DEFAULT_TP_RADIUS_M } from '../../shared/planner/gliders';
 
 /**
  * Flight planner state for the weather map (wiki/future/flight-planner-plan.md).
- * Started from the tapped-point card's Plan button at a launch point and time;
- * Max Dist runs at once, Planned waits for turnpoints (map taps) and Done.
+ * Started from the tapped-point card's Plan button at a launch point and time.
+ * Nothing runs until the pilot presses the panel's Plan pill (`go`), so mode,
+ * aircraft, level and start time can be chosen first; after that, changes
+ * re-run. Planned mode collects turnpoints (map taps) before its pill.
  * Remembers aircraft + level per browser.
  */
 
@@ -31,6 +33,8 @@ export function usePlanner(pilotToken: string | null) {
   const [turnpoints, setTurnpoints] = useState<Turnpoint[]>([]);
   const [closesLoop, setClosesLoop] = useState(false);
   const [placing, setPlacing] = useState(false);
+  /** The pilot has pressed the Plan pill since starting: from then on, changes re-run. */
+  const [armed, setArmed] = useState(false);
   const [result, setResult] = useState<PlannerResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,21 +73,28 @@ export function usePlanner(pilotToken: string | null) {
 
   // Re-run whenever the inputs change (and the route isn't still being placed).
   useEffect(() => {
-    if (!active || !launch) return;
+    if (!active || !launch || !armed) return;
     if (mode === 'route' && (placing || turnpoints.length === 0)) { setResult(null); return; }
     const req = buildRequest();
     if (req) void run(req);
-  }, [active, launch, mode, aircraft, level, startTime, placing, turnpoints, closesLoop, buildRequest, run]);
+  }, [active, launch, armed, mode, aircraft, level, startTime, placing, turnpoints, closesLoop, buildRequest, run]);
 
   const start = useCallback((at: LatLon & { name?: string }, time: number) => {
     setLaunch(at); setStartTime(time); setTurnpoints([]); setClosesLoop(false);
     setPlacing(false); setMode('max'); setResult(null); setError(null); setSaved(null); setNotice(null);
-    setActive(true);
+    setArmed(false); setActive(true);
   }, []);
+
+  /** The Plan pill: run with the chosen settings (Planned: finishes placing). */
+  const go = useCallback(() => {
+    if (mode === 'route') { if (!turnpoints.length) return; setPlacing(false); }
+    setArmed(true);
+  }, [mode, turnpoints.length]);
 
   const exit = useCallback(() => {
     runSeq.current++;
     setActive(false); setResult(null); setScrub(null); setTurnpoints([]); setPlacing(false); setLoading(false); setNotice(null);
+    setArmed(false);
   }, []);
 
   const changeMode = useCallback((m: PlanMode) => {
@@ -165,7 +176,7 @@ export function usePlanner(pilotToken: string | null) {
       setLaunch(r.launch); setStartTime(r.startTime); setMode(r.mode);
       setAircraftState(r.aircraft); if (r.level !== 'hg') setPgLevel(r.level);
       setTurnpoints(r.turnpoints ?? []); setClosesLoop(!!r.closesLoop); setPlacing(false);
-      setSaved(p); setActive(true); setNotice(`Opened “${p.name}”`);
+      setSaved(p); setArmed(true); setActive(true); setNotice(`Opened “${p.name}”`);
       return p;
     } catch (e) { setNotice(`Couldn't open the plan: ${(e as Error).message}`); return null; }
   }, [pilotToken]);
@@ -185,9 +196,9 @@ export function usePlanner(pilotToken: string | null) {
   useEffect(() => { setSaved(s => (s && JSON.stringify(s.request.turnpoints ?? []) === JSON.stringify(mode === 'route' ? turnpoints : []) && s.request.mode === mode ? s : null)); }, [mode, turnpoints]);
 
   return {
-    active, mode, aircraft, level, pgLevel, launch, startTime, turnpoints, closesLoop, placing,
+    active, armed, mode, aircraft, level, pgLevel, launch, startTime, turnpoints, closesLoop, placing,
     result, loading, error, scrub, saved, notice,
-    start, exit, changeMode, tap, undo, clear, reverse, done, edit, closeLoop, setAircraft, setLevel, shiftStart,
+    start, go, exit, changeMode, tap, undo, clear, reverse, done, edit, closeLoop, setAircraft, setLevel, shiftStart,
     setScrub, setNotice, save, share, openShared, buildRequest, mine, setMine, listMine, deleteMine,
   };
 }
