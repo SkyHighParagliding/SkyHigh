@@ -1,5 +1,6 @@
 import { query } from "../pg.js";
 import { STATION_POSITION_OVERRIDES } from "../weather-utils.js";
+import { PORTS_VIC_STATIONS } from "../portsVic.js";
 import {
   compassToDeg, STALE_AFTER_MIN, UNCHANGED_MIN_READINGS, UNCHANGED_SUSPECT_MIN,
   type LiveStation, type StationHistoryPoint,
@@ -42,6 +43,7 @@ export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: numb
 
 /** Attribution text from the station id prefix (see NON_WU_STATION_PREFIXES). */
 export function siteAttribution(stationId: string): string {
+  if (PORTS_VIC_STATIONS[stationId]) return "Ports Victoria";
   if (stationId.startsWith("livewind-")) return "LiveWind";
   if (stationId.startsWith("freeflightwx-")) return "FreeFlightWx";
   if (stationId.startsWith("davis-")) return "Davis WeatherLink";

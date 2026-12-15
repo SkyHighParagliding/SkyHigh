@@ -51,6 +51,7 @@ assert(keepSiteStation({ id: "livewind-1", lat: -37.4, lon: 145.01 }, bom) === t
 assert(keepSiteStation({ id: "bom-IDV60801-94860", lat: -30, lon: 140 }, bom) === false, "bom- prefix dropped");
 assert(keepSiteStation({ id: "livewind-94853", lat: -30, lon: 140 }, [{ lat: -38.3, lon: 144.8, stationNum: "94853" }]) === false, "livewind copy of a BOM station dropped by number");
 assert(keepSiteStation({ id: "livewind-2010", lat: -30, lon: 140 }, [{ lat: -38.3, lon: 144.8, stationNum: "94853" }]) === true, "livewind non-BOM station kept");
+assert(siteAttribution("livewind-2010") === "Ports Victoria", "Ports Victoria stations credited to it");
 assert(siteAttribution("livewind-9") === "LiveWind" && siteAttribution("IFLINDER3") === "Weather Underground", "attribution by prefix");
 
 console.log("Unchanged (possibly stuck) readings");

@@ -1,12 +1,18 @@
 import { Router } from "express";
 import { query, queryOne, execute } from "../pg.js";
 import { fetchWeatherData, LIVE_WIND_VIC_URL, getScraperNextRun } from "../weather.js";
+import { PORTS_VIC_STATIONS } from "../portsVic.js";
 import { fetchWithRetry, degreesToDirection, isWuStationId, STATION_POSITION_OVERRIDES } from "../weather-utils.js";
 
-/** LiveWind rows with our own position where its feed gives a wrong one. */
+/** LiveWind rows with our own position where its feed gives a wrong one, plus the
+ *  stations we read from Ports Victoria (so they can still be picked in Admin). */
 function fixLiveWindPositions(rows: any[]): any[] {
   if (!Array.isArray(rows)) return rows;
-  return rows.map(r => {
+  const portsVic = Object.values(PORTS_VIC_STATIONS);
+  return [
+    ...rows.filter(r => !portsVic.some(s => s.wmoid === String(r?.wmoid))),
+    ...portsVic.map(s => ({ wmoid: s.wmoid, site_name: s.name, lat: String(s.lat), lon: String(s.lon) })),
+  ].map(r => {
     const fixed = r && STATION_POSITION_OVERRIDES[`livewind-${r.wmoid}`];
     return fixed ? { ...r, lat: String(fixed.lat), lon: String(fixed.lon) } : r;
   });

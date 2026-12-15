@@ -1060,3 +1060,16 @@ Last updated: 2026-10-08
 **Rationale:** A is what pilots do and fixes the held cases (synthetic 11 km/h crosswind: 0/9 → 8/9 completed). B was tested at three leave heights and made every case worse. When the drift beats the glide, saying so is the honest answer.  
 **Reversibility:** Easy: `MAX_AIM_OFF_DEG = 0` restores aiming direct; constants in `shared/planner/engine.ts`.  
 **Confirms:** DECISION-029 (variation).
+
+## DECISION-031: Flinders West Head and Point Lonsdale Read Directly From Ports Victoria
+**Date:** 2026-12-15  
+**Context:** Flinders, Portsea and five other sites lost their live wind history. LiveWind repeated one frozen reading for both Ports Victoria stations (about 9:14 to 11:14 am), then dropped them from its feed. The scraper skipped missing stations without a log line.  
+**Options considered:**  
+- A: Wait for LiveWind to restore them.
+- B: Ports Victoria as a fallback only: would still show LiveWind's frozen readings.
+- C: Ports Victoria as the source for these two stations.
+
+**Chosen:** C (`server/portsVic.ts`). It queries the public dashboards embedded on the Ports Victoria weather page. Station ids stay `livewind-2010` / `livewind-2003`, so settings and history carry on. Each poll re-reads 12 h and saves what is missing.  
+**Rationale:** Real reading times (3 min apart), no middleman, outages under 12 h fill themselves in. A LiveWind station missing from its feed now logs a warning.  
+**Reversibility:** Easy: remove the entry from `PORTS_VIC_STATIONS` to go back to LiveWind. The dashboard API is undocumented and could change.  
+**Confirms:** DECISION-022 (station overlay), which shows these as "Ports Victoria".

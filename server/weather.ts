@@ -4,6 +4,7 @@ import { fetchFreeFlightWxData, getSlugFromStationId } from "./freeflightwx.js";
 import { parseBomStationId, fetchBomObservation } from "./bomWeather.js";
 import { parseDavisStationId, fetchDavisObservation } from "./davisWeather.js";
 import { parseWdlStationId, fetchWdlObservation, parseWportStationId, fetchWportObservation } from "./wdlWeather.js";
+import { PORTS_VIC_STATIONS, fetchPortsVicReadings, type PortsVicReading } from "./portsVic.js";
 import { fetchWithRetry, getWeatherCodeSummary, degreesToDirection, isWuStationId, STATION_POSITION_OVERRIDES } from "./weather-utils.js";
 import createLogger from "./utils/logger.js";
 import { isGridFetchActive } from "./grid/pipeline.js";
@@ -36,7 +37,9 @@ async function saveObservation(
     'SELECT timestamp FROM weather_history WHERE "siteId" = $1 AND "stationName" = $2 ORDER BY timestamp DESC LIMIT 1',
     [historySiteId, stationName]
   );
-  if (!last || Date.now() - new Date(last.timestamp).getTime() >= TWO_MIN_MS) {
+  // Same timestamp = the same reading already saved, not a new one.
+  const lastMs = last ? new Date(last.timestamp).getTime() : 0;
+  if (lastMs !== new Date(timestamp).getTime() && Date.now() - lastMs >= TWO_MIN_MS) {
     await execute(
       'INSERT INTO weather_history ("siteId", "stationName", "windSpeed", "windGust", direction, timestamp) VALUES ($1, $2, $3, $4, $5, $6)',
       [historySiteId, stationName, windSpeed, windGust, direction, timestamp]
@@ -44,6 +47,22 @@ async function saveObservation(
     await execute(
       `DELETE FROM weather_history WHERE "siteId" = $1 AND "stationName" = $2 AND timestamp < NOW() - INTERVAL '${HISTORY_RETENTION_HOURS} hours'`,
       [historySiteId, stationName]
+    );
+  }
+}
+
+/** Save the readings newer than the last saved one, so gaps fill themselves in. */
+async function saveHistorySeries(siteId: string, stationName: string, readings: PortsVicReading[]) {
+  const last = await queryOne<{ timestamp: string }>(
+    'SELECT timestamp FROM weather_history WHERE "siteId" = $1 AND "stationName" = $2 ORDER BY timestamp DESC LIMIT 1',
+    [siteId, stationName]
+  );
+  const lastMs = last ? new Date(last.timestamp).getTime() : 0;
+  for (const r of readings) {
+    if (new Date(r.timestamp).getTime() <= lastMs) continue;
+    await execute(
+      'INSERT INTO weather_history ("siteId", "stationName", "windSpeed", "windGust", direction, timestamp) VALUES ($1, $2, $3, $4, $5, $6)',
+      [siteId, stationName, r.windSpeed, r.windGust, r.direction, r.timestamp]
     );
   }
 }
@@ -256,8 +275,20 @@ async function runSourceScrape(type: SourceType, isManual = false): Promise<numb
       }
     }
 
+    // One Ports Victoria request per station per run, shared by its sites.
+    const portsVicRuns = new Map<string, Promise<PortsVicReading[]>>();
+
     async function fetchStationData(stationId: string, siteId: string, dbKey: string) {
-      if (stationId.startsWith('livewind-')) {
+      const portsVic = PORTS_VIC_STATIONS[stationId];
+      if (portsVic) {
+        let run = portsVicRuns.get(stationId);
+        if (!run) portsVicRuns.set(stationId, (run = fetchPortsVicReadings(portsVic)));
+        const readings = await run;
+        const latest = readings[readings.length - 1];
+        await saveHistorySeries(siteId, portsVic.name, readings);
+        await saveObservation(dbKey, latest.windSpeed, latest.windGust, latest.direction, portsVic.name, portsVic.lat, portsVic.lon, latest.timestamp, siteId);
+        console.log(`Weather scraper [portsvic]: Updated ${siteId}${dbKey !== siteId ? ' (alt)' : ''} - ${latest.windSpeed}kt (Gust ${latest.windGust}kt) ${latest.direction} from ${portsVic.name}`);
+      } else if (stationId.startsWith('livewind-')) {
         const wmoid = stationId.replace('livewind-', '');
         const stationData = liveWindData?.find((d: any) => d.wmoid === wmoid);
         if (stationData) {
@@ -278,6 +309,8 @@ async function runSourceScrape(type: SourceType, isManual = false): Promise<numb
           const fixed = STATION_POSITION_OVERRIDES[stationId];
           await saveObservation(dbKey, windSpeed, windGust, direction, siteName, fixed?.lat ?? lat, fixed?.lon ?? lon, new Date().toISOString(), siteId);
           console.log(`Weather scraper [livewind]: Updated ${siteId}${dbKey !== siteId ? ' (alt)' : ''} - ${windSpeed}kt (Gust ${windGust}kt) ${direction} from ${siteName}`);
+        } else if (liveWindData) {
+          log.warn(`Weather scraper [livewind]: ${stationId} (${siteId}) is missing from the LiveWind feed`);
         }
       } else if (stationId.startsWith('freeflightwx-')) {
         const stationSlug = getSlugFromStationId(stationId);
