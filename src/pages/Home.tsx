@@ -437,7 +437,7 @@ export function Home() {
             </Link>
             <Link to={settings.homeCta2Link || "/sites"}>
               <Button size="lg" variant="outline" className="w-full sm:w-auto text-lg px-8 py-6 rounded-full bg-white/10 text-white border-white/20 hover:bg-white/20 backdrop-blur-sm">
-                {settings.homeCta2Text || "Explore Sites"}
+                {settings.homeCta2Text || "Explore Sites & Weather"}
               </Button>
             </Link>
           </div>

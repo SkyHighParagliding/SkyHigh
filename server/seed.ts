@@ -119,7 +119,7 @@ let seedSettings: [string, string][] = [
   ['alertBannerText', 'Important: Site maintenance at Flinders this weekend.'],
   ['homeCta1Text', 'New Pilots'],
   ['homeCta1Link', '/page/new-pilots'],
-  ['homeCta2Text', 'Explore Sites'],
+  ['homeCta2Text', 'Explore Sites & Weather'],
   ['homeCta2Link', '/sites'],
   ['featuredSiteId', 'portsea'],
   ['featuredSiteEnabled', 'false'],

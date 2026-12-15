@@ -58,7 +58,7 @@ export function Sites() {
           {/* Heading stays up top; the intro paragraph moves below the map so the
               map can reclaim that vertical space and render taller (the dvh
               subtraction drops ~85px to match). */}
-          <h1 className="text-4xl md:text-5xl font-extrabold text-ink mb-6">Flying Sites</h1>
+          <h1 className="text-4xl md:text-5xl font-extrabold text-ink mb-6">Explore Sites &amp; Weather</h1>
 
           {mappableSites.length > 0 && (
             <div className="mb-6 rounded-xl overflow-hidden shadow-sm relative aspect-square lg:aspect-auto lg:h-[calc(100dvh-280px)] lg:min-h-[420px] lg:max-h-[900px]">
