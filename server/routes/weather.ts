@@ -2,6 +2,7 @@ import { Router } from "express";
 import { query, queryOne, execute } from "../pg.js";
 import { fetchWeatherData, LIVE_WIND_VIC_URL, getScraperNextRun } from "../weather.js";
 import { PORTS_VIC_STATIONS } from "../portsVic.js";
+import { getLiveFeeds, liveReading, downInfo } from "../liveFeeds.js";
 import { fetchWithRetry, degreesToDirection, isWuStationId, STATION_POSITION_OVERRIDES } from "../weather-utils.js";
 
 /** LiveWind rows with our own position where its feed gives a wrong one, plus the
@@ -42,11 +43,6 @@ import { fetchExtendedForecast } from "../extendedForecast.js";
 const router = Router();
 const log = createLogger("weather");
 
-interface SiteRow {
-  id: string;
-  useLiveWeather: string;
-  liveStationIdAlt: string | null;
-}
 
 interface SiteCoordRow {
   id: string;
@@ -64,16 +60,6 @@ interface WeatherForecastRow {
   timestamp: string | null;
 }
 
-interface WeatherObservationRow {
-  siteId: string;
-  windSpeed: number | null;
-  windGust: number | null;
-  direction: string | null;
-  stationName: string | null;
-  stationLat: number | null;
-  stationLon: number | null;
-  timestamp: string | null;
-}
 
 interface WindGridRow {
   siteId: string;
@@ -85,8 +71,6 @@ interface WindGridRow {
 
 interface BulkWeatherRow {
   id: string;
-  useLiveWeather: string;
-  liveStationIdAlt: string | null;
   forecast_siteId: string | null;
   forecast_forecasts: string | null;
   forecast_icon: string | null;
@@ -94,26 +78,17 @@ interface BulkWeatherRow {
   forecast_windGust: number | null;
   forecast_direction: string | null;
   forecast_timestamp: string | null;
-  observation_siteId: string | null;
-  windSpeed: number | null;
-  windGust: number | null;
-  direction: string | null;
-  stationName: string | null;
-  stationLat: number | null;
-  stationLon: number | null;
-  timestamp: string | null;
-  alt_windSpeed: number | null;
-  alt_windGust: number | null;
-  alt_direction: string | null;
-  alt_stationName: string | null;
-  alt_stationLat: number | null;
-  alt_stationLon: number | null;
-  alt_timestamp: string | null;
 }
 
 router.get("/scraper-schedule", (_req, res) => {
   res.json(getScraperNextRun());
 });
+
+/** Admin: every live-enabled site's main and backup station, and which is in use. */
+router.get("/feeds", requireAuth, asyncHandler(async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json([...(await getLiveFeeds()).values()].sort((a, b) => a.siteName.localeCompare(b.siteName)));
+}));
 
 router.get("/stations/nearby", asyncHandler(async (req, res) => {
   const _radius = Array.isArray(req.query.radius) ? req.query.radius[0] : (req.query.radius || '20');
@@ -469,20 +444,11 @@ router.post("/bulk", asyncHandler(async (req, res) => {
 
   const allWeatherData = await query<BulkWeatherRow>(`
     SELECT
-      s.id, s."useLiveWeather", s."liveStationIdAlt",
+      s.id,
       wf."siteId" as "forecast_siteId", wf.forecasts as forecast_forecasts, wf.icon as forecast_icon,
-      wf."windSpeed" as "forecast_windSpeed", wf."windGust" as "forecast_windGust", wf."windDirection" as forecast_direction, wf.timestamp as forecast_timestamp,
-      wo."siteId" as "observation_siteId", wo."windSpeed", wo."windGust", wo.direction, wo."stationName", wo."stationLat", wo."stationLon", wo.timestamp,
-      wo_alt."windSpeed" as "alt_windSpeed", wo_alt."windGust" as "alt_windGust", wo_alt.direction as alt_direction,
-      wo_alt."stationName" as "alt_stationName", wo_alt."stationLat" as "alt_stationLat", wo_alt."stationLon" as "alt_stationLon", wo_alt.timestamp as alt_timestamp
+      wf."windSpeed" as "forecast_windSpeed", wf."windGust" as "forecast_windGust", wf."windDirection" as forecast_direction, wf.timestamp as forecast_timestamp
     FROM sites s
     LEFT JOIN weather_forecasts wf ON s.id = wf."siteId"
-    LEFT JOIN LATERAL (
-      SELECT * FROM weather_observations o2 WHERE o2."siteId" = s.id ORDER BY o2.timestamp DESC LIMIT 1
-    ) wo ON true
-    LEFT JOIN LATERAL (
-      SELECT * FROM weather_observations o3 WHERE o3."siteId" = s.id || ':alt' ORDER BY o3.timestamp DESC LIMIT 1
-    ) wo_alt ON true
     WHERE s.id IN (${placeholders})
   `, ids);
 
@@ -492,42 +458,25 @@ router.post("/bulk", asyncHandler(async (req, res) => {
     groupedData.get(row.id)?.push(row);
   }
 
-  const MAX_OBS_AGE = 6 * 60 * 60 * 1000;
+  const feeds = await getLiveFeeds();
 
   for (const siteId of ids) {
     const siteGroup = groupedData.get(siteId);
     const site = siteGroup?.find((item) => item.id === siteId);
     if (!site) { results[siteId] = { error: true }; continue; }
 
-    const isLiveEnabled = site.useLiveWeather === 'true';
     const forecast = siteGroup?.find((item) => item.forecast_siteId === siteId);
 
-    if (isLiveEnabled) {
-      const observation = siteGroup?.find((item) => item.observation_siteId === siteId);
-      const obsAge = observation ? Date.now() - new Date(observation.timestamp as string).getTime() : Infinity;
-      if (observation && obsAge < MAX_OBS_AGE) {
-        const result: any = {
-          ...observation,
-          type: 'live',
-          forecasts: forecast?.forecast_forecasts,
-          icon: forecast?.forecast_icon || 'CloudSun'
-        };
-
-        if (site.liveStationIdAlt && site.alt_windSpeed != null) {
-          result.altObservation = {
-            windSpeed: site.alt_windSpeed,
-            windGust: site.alt_windGust,
-            direction: site.alt_direction,
-            stationName: site.alt_stationName,
-            stationLat: site.alt_stationLat,
-            stationLon: site.alt_stationLon,
-            timestamp: site.alt_timestamp,
-          };
-        }
-
-        results[siteId] = result;
-        continue;
-      }
+    const feed = feeds.get(siteId);
+    const live = liveReading(feed);
+    if (live) {
+      results[siteId] = {
+        ...live,
+        type: 'live',
+        forecasts: forecast?.forecast_forecasts,
+        icon: forecast?.forecast_icon || 'CloudSun',
+      };
+      continue;
     }
 
     if (forecast) {
@@ -540,6 +489,7 @@ router.post("/bulk", asyncHandler(async (req, res) => {
         windGust: forecast.forecast_windGust,
         direction: forecast.forecast_direction,
         timestamp: forecast.forecast_timestamp,
+        ...(feed ? { mainStationDown: downInfo(feed) } : {}),
       };
     } else {
       results[siteId] = { error: true };
@@ -653,56 +603,19 @@ router.get("/thermal-overlay", asyncHandler(async (_req, res) => {
 }));
 
 router.get("/:siteId", asyncHandler(async (req, res) => {
-  const site = await queryOne<SiteRow>(
-    `SELECT "useLiveWeather", "liveStationIdAlt" FROM sites WHERE id = $1`,
-    [req.params.siteId]
-  );
-
-  const isLiveEnabled = site && site.useLiveWeather === 'true';
   const forecast = await queryOne<WeatherForecastRow>(
     `SELECT * FROM weather_forecasts WHERE "siteId" = $1`,
     [req.params.siteId]
   );
 
-  if (isLiveEnabled) {
-    const observation = await queryOne<WeatherObservationRow>(
-      `SELECT * FROM weather_observations WHERE "siteId" = $1 ORDER BY timestamp DESC LIMIT 1`,
-      [req.params.siteId]
-    );
-    const obsAge = observation ? Date.now() - new Date(observation.timestamp as string).getTime() : Infinity;
-    const MAX_OBS_AGE = 6 * 60 * 60 * 1000;
-    if (observation && obsAge < MAX_OBS_AGE) {
-      const result: any = {
-        ...observation,
-        type: 'live',
-        forecasts: forecast?.forecasts,
-        icon: forecast?.icon || 'CloudSun'
-      };
-
-      if (site!.liveStationIdAlt) {
-        const altObs = await queryOne<WeatherObservationRow>(
-          `SELECT * FROM weather_observations WHERE "siteId" = $1 ORDER BY timestamp DESC LIMIT 1`,
-          [`${req.params.siteId}:alt`]
-        );
-        if (altObs) {
-          result.altObservation = {
-            windSpeed: altObs.windSpeed,
-            windGust: altObs.windGust,
-            direction: altObs.direction,
-            stationName: altObs.stationName,
-            stationLat: altObs.stationLat,
-            stationLon: altObs.stationLon,
-            timestamp: altObs.timestamp,
-          };
-        }
-      }
-
-      return res.json(result);
-    }
+  const feed = (await getLiveFeeds()).get(req.params.siteId);
+  const live = liveReading(feed);
+  if (live) {
+    return res.json({ ...live, type: 'live', forecasts: forecast?.forecasts, icon: forecast?.icon || 'CloudSun' });
   }
 
   if (forecast) {
-    return res.json({ ...forecast, type: 'forecast' });
+    return res.json({ ...forecast, type: 'forecast', ...(feed ? { mainStationDown: downInfo(feed) } : {}) });
   }
 
   res.status(404).json({ error: "No weather data found for this site" });

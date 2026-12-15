@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { GoogleGenAI } from "@google/genai";
 import { query, queryOne, execute } from "../pg.js";
+import { getLiveFeeds, liveReading } from "../liveFeeds.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import { requireAuth } from "../middleware/auth.js";
 import { generateTextWithFallback, getTextModels } from "../utils/aiModels.js";
@@ -253,13 +254,10 @@ async function buildPublicContext(): Promise<CachedContext> {
   const sites = await query<any>(
     `SELECT id, name, description, "pgRating", "hgRating", "windDir", "windSpeed", launch, landing, hazards, rules, type, "navigateTo", "isSkyHighSite", status, "crossLeft", "crossRight", aliases FROM sites ORDER BY name`
   );
-  const weatherObs = await query<any>(
-    `SELECT "siteId", "windSpeed", "windGust", direction, "stationName", timestamp FROM weather_observations`
-  );
+  const feeds = await getLiveFeeds();
   const weatherForecasts = await query<any>(
     `SELECT "siteId", temperature, "windSpeed", "windGust", "windDirection", summary, forecasts FROM weather_forecasts`
   );
-  const obsMap = new Map(weatherObs.map((w: any) => [w.siteId, w]));
   const forecastMap = new Map(weatherForecasts.map((w: any) => [w.siteId, w]));
 
   // Upcoming closure dates (next 14 days) — keyed by site_id
@@ -319,7 +317,7 @@ async function buildPublicContext(): Promise<CachedContext> {
     if (site.rules) ctx += `Rules: ${site.rules.substring(0, 150)}\n`;
     if (site.navigateTo) ctx += `Access: ${site.navigateTo.substring(0, 150)}\n`;
 
-    const obs = obsMap.get(site.id);
+    const obs: any = liveReading(feeds.get(site.id)); // the backup's reading while the main station is down
     if (obs && obs.windSpeed != null) {
       const obsAge = obs.timestamp ? Math.round((Date.now() - new Date(obs.timestamp).getTime()) / 60000) : null;
       ctx += `LIVE: ${obs.windSpeed}kts G${obs.windGust ?? "N/A"} ${obs.direction || "?"} (${obsAge !== null && obsAge < 120 ? `${obsAge}m ago` : "recent"})`;

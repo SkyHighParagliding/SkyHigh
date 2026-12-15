@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { createPortal } from "react-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Activity, Wind, RefreshCw, Eye, X, ArrowLeft, Map } from "lucide-react";
+import { LiveFeedsCard } from "@/components/LiveFeedsCard";
 import { GridBoundsSelector } from "@/components/GridBoundsSelector";
 
 import { useSettings } from "@/contexts/SettingsContext";
@@ -361,6 +362,7 @@ export function AdminWeather() {
         </div>
 
         <div className="space-y-6">
+          <LiveFeedsCard token={token} />
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">

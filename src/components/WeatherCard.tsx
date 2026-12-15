@@ -72,13 +72,15 @@ export function WeatherCard({ weather, site, distance }: { weather: any; site: a
     ? (weather.altObservation.stationName ?? null)
     : (weather?.stationName ?? null);
 
-  const activeStationId: string | undefined = showAlt ? site?.liveStationIdAlt : site?.liveStationId;
+  const activeStationId: string | undefined = (hasAlt && showAlt ? weather.altObservation : weather)?.stationId;
   const sourceType: string | null = (() => {
     if (!activeStationId) return null;
     if (activeStationId.startsWith('freeflightwx-')) return 'freeflightwx';
     if (activeStationId.startsWith('livewind-')) return 'livewind';
     if (activeStationId.startsWith('bom-')) return 'bom';
     if (activeStationId.startsWith('davis-')) return 'davis';
+    if (activeStationId.startsWith('wdl-')) return 'wdl';
+    if (activeStationId.startsWith('wport-')) return 'wport';
     return 'wu';
   })();
 

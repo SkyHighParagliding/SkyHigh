@@ -1073,3 +1073,16 @@ Last updated: 2026-10-08
 **Rationale:** Real reading times (3 min apart), no middleman, outages under 12 h fill themselves in. A LiveWind station missing from its feed now logs a warning.  
 **Reversibility:** Easy: remove the entry from `PORTS_VIC_STATIONS` to go back to LiveWind. The dashboard API is undocumented and could change.  
 **Confirms:** DECISION-022 (station overlay), which shows these as "Ports Victoria".
+
+## DECISION-032: Live Wind Switches to a Backup Station by Itself
+**Date:** 2026-12-15  
+**Context:** After the LiveWind failure (DECISION-031) Jon asked for every feed to be checked and for an automatic backup that hands back when the main station recovers. The audit found Mt Terrible's station sending only zeros and Yarragon's gone since 3 Dec. A station up to 6 h old, or stuck, was still shown as live.  
+**Options considered:**  
+- A: Keep a switched/not-switched flag in the database and a job that flips it.
+- B: Poll main and backup all the time and work out which to use from the saved readings on each request.
+- C: Pick any nearby station automatically.
+
+**Chosen:** B. Rules in `server/feedHealth.ts` (pure, tested), chooser and emails in `server/liveFeeds.ts`; the weather card, map tap, home cards and Smart Search all use it. The backup is the site's second station (`liveStationIdAlt`). Down = no reading for 45 min (BOM 75; overnight 2.5 h), the same wind for 75 min, or only zeros for 24 h. Back after 3 good readings. No working station = forecast, and the card says so. Admin → Weather lists every feed; one email to the maintainer after 3 h of daytime down, one on recovery.  
+**Rationale:** Nothing to get out of step or lose on a restart. C was rejected because many nearby home stations read 2–5 kt low, which would make a site look safer than it is. For the same reason the 9 sites with only weak matches, plus Mt Emu and Tawonga Gap, have no backup (Jon). Station choices: `058_live_wind_backups.sql`. On 48 h of production history the rules flagged only the real outage.  
+**Reversibility:** Easy: change stations in Admin → Sites; thresholds are constants in `feedHealth.ts`.  
+**Confirms:** DECISION-022 (the 75 min "stuck" threshold), DECISION-023 (overnight polling).

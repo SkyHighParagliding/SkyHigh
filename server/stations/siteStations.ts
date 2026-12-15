@@ -1,6 +1,7 @@
 import { query } from "../pg.js";
 import { STATION_POSITION_OVERRIDES } from "../weather-utils.js";
 import { PORTS_VIC_STATIONS } from "../portsVic.js";
+import { getLiveFeeds } from "../liveFeeds.js";
 import {
   compassToDeg, STALE_AFTER_MIN, UNCHANGED_MIN_READINGS, UNCHANGED_SUSPECT_MIN,
   type LiveStation, type StationHistoryPoint,
@@ -99,10 +100,14 @@ export async function loadSiteStations(bom: { lat: number; lon: number; stationN
     list.push({ t: new Date(h.timestamp).getTime(), speed: h.windSpeed, gust: h.windGust, dir: h.direction });
   }
   const out = new Map<string, SiteStationInternal>();
+  const feeds = await getLiveFeeds();
   for (const s of sites) {
     const pairs: [string | null, string][] = [[s.liveStationId, s.id], [s.liveStationIdAlt, `${s.id}:alt`]];
     for (const [stationId, obsKey] of pairs) {
       if (!stationId || out.has(stationId)) continue;
+      const feed = feeds.get(s.id);
+      const health = (obsKey === s.id ? feed?.main : feed?.backup)?.health;
+      if (health?.state === "down" && health.fault === "zero") continue; // dead sensor, not calm
       const o = obsByKey.get(obsKey);
       if (!o || o.windSpeed == null) continue;
       const ts = new Date(o.timestamp).getTime();

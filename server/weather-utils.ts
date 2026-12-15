@@ -143,7 +143,7 @@ export const STATION_POSITION_OVERRIDES: Record<string, { lat: number; lon: numb
   "livewind-2010": { lat: -38.4664, lon: 145.0541 },
 };
 
-export const NON_WU_STATION_PREFIXES = ['livewind-', 'freeflightwx-', 'bom-', 'davis-'];
+export const NON_WU_STATION_PREFIXES = ['livewind-', 'freeflightwx-', 'bom-', 'davis-', 'wdl-', 'wport-'];
 
 export function isWuStationId(stationId: string): boolean {
   return !NON_WU_STATION_PREFIXES.some(prefix => stationId.startsWith(prefix));

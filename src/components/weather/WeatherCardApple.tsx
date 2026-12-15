@@ -10,6 +10,22 @@ import { SiteWebcamPanel } from './SiteWebcamPanel';
 import type { WeatherCardRenderProps } from './WeatherCardRenderProps';
 import { getClosureStatus } from '@/utils/closureStatus';
 
+/** Why this card isn't showing the site's usual station. */
+function mainStationNote(weather: any): string {
+  const { stationName, fault, recovering, since } = weather.mainStationDown;
+  const name = stationName || 'The live station';
+  const t = since ? new Date(since) : null;
+  const sameDay = t && t.toDateString() === new Date().toDateString();
+  const when = t ? ` since ${t.toLocaleString('en-AU', sameDay ? { hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' })}` : '';
+  const why = recovering ? 'is just coming back'
+    : fault === 'stuck' ? `has been stuck on one reading${when}`
+    : fault === 'zero' ? 'looks faulty (sending only zeros)'
+    : `has not reported${when}`;
+  return weather.type === 'live'
+    ? `Backup station: ${name} ${why}.`
+    : `No live wind: ${name} ${why}. Showing the forecast.`;
+}
+
 export function WeatherCardApple({ site, activeWeather, weather, distance, hasAlt, showAlt, setShowAlt, direction, windStatus, idealDirs, isDirectionIdeal, windowedForecasts, forecasts, forecastSubtitle, forecastWindowStartMs, forecastWindowEndMs, hasExtended, extendedForecast, tideData, showTides, setShowTides, effectiveShowTides, hasLiveWeather, activePanel, setActivePanel, historyData, nextReadingMs, setShowWindMap, windMapPortal, WEATHER_ICON_MAP: iconMap }: WeatherCardRenderProps) {
   const dirTextColor = windStatus.directionStatus.label === 'Good' ? '#10b981' : windStatus.directionStatus.label === 'Light' ? '#eab308' : windStatus.directionStatus.label === 'Cross' ? '#f97316' : windStatus.directionStatus.label === 'Blown Out' || windStatus.directionStatus.label === 'Not Flyable' ? '#ef4444' : '#1d1d1f';
   const parsedSpeed = parseWindSpeed(site.windSpeed) || parseWindSpeed(site.windDir);
@@ -52,6 +68,12 @@ export function WeatherCardApple({ site, activeWeather, weather, distance, hasAl
           </button>
         )}
       </div>
+
+      {weather?.mainStationDown && (
+        <p role="status" className="text-xs font-medium rounded-lg px-2.5 py-1.5 mb-2" style={{ color: '#92400e', background: '#fef3c7' }}>
+          {mainStationNote(weather)}
+        </p>
+      )}
 
       {twilight && (
         <div className="flex items-center gap-3 mb-4 text-[10px] font-semibold uppercase tracking-widest" style={{ color: '#86868b' }}>

@@ -55,14 +55,19 @@ async function getSetting(key: string): Promise<string | null> {
   return row?.value ?? null;
 }
 
+/** Only the configured extra recipients (the weather maintainer), not every admin. */
+export async function maintainerRecipients(): Promise<string[]> {
+  const raw = (await getSetting(EXTRA_RECIPIENTS_KEY)) ?? DEFAULT_EXTRA_RECIPIENTS;
+  return raw.split(",").map(e => e.trim()).filter(Boolean);
+}
+
 /** Current admins with a usable address, plus the configured extra recipients. */
 export async function resolveRecipients(): Promise<string[]> {
   const admins = await query<{ email: string }>(
     `SELECT email FROM contacts WHERE "isAdmin" = 1 AND email IS NOT NULL AND email != ''`,
   );
 
-  const extraRaw = (await getSetting(EXTRA_RECIPIENTS_KEY)) ?? DEFAULT_EXTRA_RECIPIENTS;
-  const extra = extraRaw.split(",").map(e => e.trim()).filter(Boolean);
+  const extra = await maintainerRecipients();
 
   const seen = new Set<string>();
   const out: string[] = [];

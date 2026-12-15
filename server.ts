@@ -10,6 +10,7 @@ import "./server/db.js";
 import "./server/seed.js";
 import { queryOne } from "./server/pg.js";
 import { startWeatherScrapers } from "./server/weather.js";
+import { startFeedAlerts } from "./server/liveFeeds.js";
 import { cleanExpiredSessions } from "./server/middleware/auth.js";
 import { csrfTokenProvider, csrfTokenValidator, getCSRFTokenRoute } from "./server/middleware/csrf.js";
 import createLogger from "./server/utils/logger.js";
@@ -412,6 +413,7 @@ async function startServer() {
     try {
       startDevModeWatch();
   startWeatherScrapers();
+  startFeedAlerts();
     } catch (e: any) {
       log.error("Fetch weather data error", e?.message);
     }
