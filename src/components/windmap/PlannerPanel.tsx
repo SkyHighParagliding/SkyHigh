@@ -126,6 +126,11 @@ export default function PlannerPanel(p: PlannerPanelProps) {
   const { units } = useUnits();
   const route = mode === 'route';
   const clock = (t: number) => fmtClock(t, p.use24h);
+  // The server plans launches from 6 h ago to 4 days ahead (simulateRoute.ts).
+  // Day name once the launch is not today, so the day pills show where they landed.
+  const dayOf = (t: number) => new Date(t).toLocaleDateString("en-AU", { timeZone: "Australia/Melbourne", weekday: "short", day: "numeric", month: "short" });
+  const launchDay = dayOf(p.startTime) === dayOf(Date.now()) ? "" : dayOf(p.startTime);
+  const canShift = (h: number) => { const t = p.startTime + h * 3600_000, now = Date.now(); return t >= now - 6 * 3600_000 && t <= now + 4 * 86400_000; };
   const ClockBtn = ({ t }: { t: number }) => p.onToggleClock
     ? <button onClick={p.onToggleClock} className="text-sky-500 hover:text-sky-400" title="Tap to switch 12-hour / 24-hour clock">{clock(t)}</button>
     : <span>{clock(t)}</span>;
@@ -167,11 +172,13 @@ export default function PlannerPanel(p: PlannerPanelProps) {
       {/* ── Launch line ── */}
       {p.launch && (
         <div className="mt-1.5 leading-tight">
-          Launch {p.launch.name ?? `${p.launch.lat.toFixed(4)}, ${p.launch.lon.toFixed(4)}`} · <ClockBtn t={p.startTime} />
+          Launch {p.launch.name ?? `${p.launch.lat.toFixed(4)}, ${p.launch.lon.toFixed(4)}`} · {launchDay && `${launchDay} `}<ClockBtn t={p.startTime} />
           {p.onShiftStart && (
             <span className="inline-flex gap-1 ml-1.5 align-middle" data-planner-start>
-              <button className={PILL} onClick={() => p.onShiftStart!(-1)} title="Launch an hour earlier">−1h</button>
-              <button className={PILL} onClick={() => p.onShiftStart!(1)} title="Launch an hour later">+1h</button>
+              <button className={PILL} onClick={() => p.onShiftStart!(-24)} disabled={!canShift(-24)} title="Launch a day earlier">−1D</button>
+              <button className={PILL} onClick={() => p.onShiftStart!(-1)} disabled={!canShift(-1)} title="Launch an hour earlier">−1h</button>
+              <button className={PILL} onClick={() => p.onShiftStart!(1)} disabled={!canShift(1)} title="Launch an hour later">+1h</button>
+              <button className={PILL} onClick={() => p.onShiftStart!(24)} disabled={!canShift(24)} title="Launch a day later">+1D</button>
             </span>
           )}
         </div>
