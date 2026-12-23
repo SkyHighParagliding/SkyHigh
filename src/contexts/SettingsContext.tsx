@@ -120,6 +120,9 @@ interface Settings {
   xcDistanceRings?: string;
   businessDirectoryEnabled?: boolean;
   camerasEnabled?: boolean;
+  /** Shop page: "tidyhq" (items from TidyHQ), "dasautomat" (items from the Das Automat store) or "dasautomat-link" (send visitors to that store). */
+  shopSource?: string;
+  shopStoreUrl?: string;
   bulkUploadLimit?: string;
   xcAirspaceEnabled: boolean;
   xcCompetitionsEnabled: boolean;
@@ -348,6 +351,8 @@ function buildSettings(data: Record<string, any>): Settings {
     xcDistanceRings: data.xcDistanceRings || "",
     businessDirectoryEnabled: data.businessDirectoryEnabled === "true",
     camerasEnabled: data.camerasEnabled !== "false",
+    shopSource: data.shopSource || "tidyhq",
+    shopStoreUrl: data.shopStoreUrl || "https://skyhigh.dasautomat.com",
     xcAirspaceEnabled: data.xcAirspaceEnabled === "true",
     xcCompetitionsEnabled: data.xcCompetitionsEnabled === "true",
     flightTrackerEnabled: data.flightTrackerEnabled === "true",

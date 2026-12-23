@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import { useSettings } from "@/contexts/SettingsContext";
+import { useEffect } from "react";
 
 interface Product {
   id: string;
@@ -16,6 +18,7 @@ interface Product {
   slug: string;
   shopUrl: string;
   category: string;
+  imageFit?: "cover" | "contain";
   hidden?: boolean;
 }
 
@@ -23,28 +26,36 @@ export function Shop() {
   const { user, token } = useAuth();
   const isAdmin = !!user?.isAdmin;
   const qc = useQueryClient();
+  const { settings, loading: settingsLoading } = useSettings();
+  // Admin → Site Options → Shop chooses where the items come from, or sends visitors to the store.
+  const source = settings.shopSource || "tidyhq";
+  const storeUrl = settings.shopStoreUrl || "https://skyhigh.dasautomat.com";
+  const goToStore = !settingsLoading && source === "dasautomat-link";
+  useEffect(() => { if (goToStore) window.location.replace(storeUrl); }, [goToStore, storeUrl]);
 
   const { data: products = [], isLoading, error } = useQuery({
-    queryKey: ['shop', 'products', isAdmin],
+    queryKey: ['shop', 'products', isAdmin, source],
+    enabled: !settingsLoading && source !== "dasautomat-link",
     queryFn: () => {
       const url = isAdmin ? "/api/shop/products?showAll=true" : "/api/shop/products";
       return api.get<Product[]>(url, isAdmin ? token : undefined);
     },
   });
 
+  const listKey = ['shop', 'products', isAdmin, source];
   const toggleMutation = useMutation({
     mutationFn: (product: Product) =>
       api.put(`/api/shop/products/${product.id}/visibility`, { hidden: !product.hidden }, token),
     onMutate: async (product) => {
-      await qc.cancelQueries({ queryKey: ['shop', 'products', isAdmin] });
-      const prev = qc.getQueryData<Product[]>(['shop', 'products', isAdmin]);
-      qc.setQueryData<Product[]>(['shop', 'products', isAdmin], old =>
+      await qc.cancelQueries({ queryKey: listKey });
+      const prev = qc.getQueryData<Product[]>(listKey);
+      qc.setQueryData<Product[]>(listKey, old =>
         old?.map(p => p.id === product.id ? { ...p, hidden: !p.hidden } : p) ?? []
       );
       return { prev };
     },
     onError: (_err, _product, ctx) => {
-      if (ctx?.prev) qc.setQueryData(['shop', 'products', isAdmin], ctx.prev);
+      if (ctx?.prev) qc.setQueryData(listKey, ctx.prev);
     },
   });
 
@@ -53,6 +64,16 @@ export function Shop() {
     if (isNaN(num)) return price;
     return new Intl.NumberFormat("en-AU", { style: "currency", currency: currency || "AUD" }).format(num);
   };
+
+  if (goToStore) {
+    return (
+      <div className="bg-background min-h-screen py-24 text-center text-muted-foreground">
+        <ShoppingBag className="w-10 h-10 mx-auto mb-3 text-accent" />
+        <p className="text-lg">Taking you to our store…</p>
+        <a href={storeUrl} className="text-accent underline text-sm">Open the store</a>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-background min-h-screen py-12">
@@ -63,11 +84,11 @@ export function Shop() {
           </div>
           <h1 className="text-4xl font-extrabold text-ink mb-3">Shop</h1>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Browse our merchandise and products. Purchases are handled securely through TidyHQ.
+            Browse our merchandise and products. {source === "dasautomat" ? "Made to order and sold through our Das T-Shirt Automat store." : "Purchases are handled securely through TidyHQ."}
           </p>
         </div>
 
-        {isLoading && (
+        {(isLoading || settingsLoading) && (
           <div className="flex justify-center py-20">
             <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-accent" />
           </div>
@@ -95,12 +116,12 @@ export function Shop() {
                 key={product.id}
                 className={`bg-card rounded-xl shadow-sm border border-border-subtle overflow-hidden hover:shadow-md transition-shadow flex flex-col ${product.hidden ? "opacity-50" : ""}`}
               >
-                <div className="aspect-video bg-muted relative overflow-hidden">
+                <div className={`${product.imageFit === "contain" ? "aspect-[4/3] bg-white" : "aspect-video bg-muted"} relative overflow-hidden`}>
                   {product.images.length > 0 ? (
                     <img
                       src={product.images[0]}
                       alt={product.name}
-                      className="w-full h-full object-cover"
+                      className={`w-full h-full ${product.imageFit === "contain" ? "object-contain bg-white" : "object-cover"}`}
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">

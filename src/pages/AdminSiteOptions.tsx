@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { ArrowLeft, QrCode, Star, Flag, Store, UserPlus, Palette, ExternalLink, Shield, Camera } from "lucide-react";
+import { ArrowLeft, QrCode, Star, Flag, Store, UserPlus, Palette, ExternalLink, Shield, Camera, ShoppingBag } from "lucide-react";
 import { useSettings } from "@/contexts/SettingsContext";
 import { Switch } from "@/components/ui/Switch";
 
@@ -231,6 +231,56 @@ export function AdminSiteOptions() {
                 label="Cameras page"
                 description="When hidden, the Cameras link is removed from the Community menu and the weather-card link is removed. The live tiles on site weather cards stay. Camera ingest and admin are not affected."
               />
+            </CardContent>
+          </Card>
+
+          <Card className="hover:shadow-lg transition-shadow border-t-4 border-t-amber-500">
+            <CardHeader>
+              <CardTitle className="flex items-center text-ink">
+                <ShoppingBag className="w-6 h-6 mr-2" />
+                Shop
+              </CardTitle>
+              <CardDescription>What the Shop menu item shows.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-2" role="radiogroup" aria-label="Shop page">
+                {([
+                  ["tidyhq", "Items from the TidyHQ shop", "Products from TidyHQ, shown on our Shop page."],
+                  ["dasautomat", "Items from the Das Automat store", "Products read from the store below, shown on our Shop page. Buy Now opens the item in the store."],
+                  ["dasautomat-link", "Open the Das Automat store", "The Shop menu item takes visitors straight to the store below."],
+                ] as const).map(([value, label, help]) => (
+                  <label key={value} className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="shopSource"
+                      className="mt-1 accent-[var(--accent)]"
+                      checked={(settings.shopSource || "tidyhq") === value}
+                      onChange={() => updateSettings({ shopSource: value }).catch(() => {})}
+                      disabled={loading}
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-ink">{label}</span>
+                      <span className="block text-xs text-muted-foreground">{help}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <label className="block">
+                <span className="block text-sm font-medium text-ink mb-1">Das Automat store address</span>
+                <input
+                  key={settings.shopStoreUrl}
+                  type="url"
+                  defaultValue={settings.shopStoreUrl || "https://skyhigh.dasautomat.com"}
+                  onBlur={(e) => {
+                    const v = e.target.value.trim();
+                    if (v && v !== settings.shopStoreUrl) updateSettings({ shopStoreUrl: v }).catch(() => {});
+                  }}
+                  className="w-full p-2 border rounded-md text-sm"
+                  placeholder="https://skyhigh.dasautomat.com"
+                  disabled={loading}
+                />
+                <span className="block text-xs text-muted-foreground mt-1">Must be an https address on dasautomat.com. Saved when you leave the box.</span>
+              </label>
             </CardContent>
           </Card>
 

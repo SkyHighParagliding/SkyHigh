@@ -4,11 +4,12 @@ import { requireAuth } from "../middleware/auth.js";
 import asyncHandler from "../utils/asyncHandler.js";
 import createLogger from "../utils/logger.js";
 import { tidyhqFetch } from "../utils/tidyhqFetch.js";
+import { parseDasProducts, storeBase } from "../utils/dasAutomat.js";
 
 const log = createLogger("shop");
 const router = Router();
 
-interface MappedProduct {
+export interface MappedProduct {
   id: string;
   name: string;
   description: string;
@@ -20,6 +21,8 @@ interface MappedProduct {
   slug: string;
   shopUrl: string;
   category: string;
+  /** "contain" for square product photos on white (Das Automat). */
+  imageFit?: "cover" | "contain";
 }
 
 let cachedProducts: MappedProduct[] | null = null;
@@ -93,6 +96,42 @@ async function fetchTidyHQProducts(): Promise<MappedProduct[]> {
   return cachedProducts;
 }
 
+// ── Das T-Shirt Automat store ─────────────────────────────────────────────────
+// No product feed: the store page is server-rendered HTML, one <li class="dn-grid-item"> per
+// product with its name, picture and price (in a pwCurArea(price, …) call, AUD incl. GST).
+const dasCache = new Map<string, { at: number; products: MappedProduct[] }>();
+
+async function fetchDasProducts(base: string): Promise<MappedProduct[]> {
+  const hit = dasCache.get(base);
+  if (hit && Date.now() - hit.at < CACHE_TTL) return hit.products;
+  try {
+    const r = await fetch(`${base}/shop`, { signal: AbortSignal.timeout(15000), headers: { "User-Agent": "SkyHigh club website" } });
+    if (!r.ok) throw new Error(`Das Automat store responded with status: ${r.status}`);
+    const products = parseDasProducts(await r.text(), base);
+    if (!products.length) throw new Error("No products found on the Das Automat store page (layout changed?)");
+    dasCache.set(base, { at: Date.now(), products });
+    return products;
+  } catch (e) {
+    if (hit) { log.warn("Das Automat fetch failed, using the last copy", (e as Error).message); return hit.products; }
+    throw e;
+  }
+}
+
+async function getSetting(key: string): Promise<string | undefined> {
+  return (await queryOne<SettingsRow>("SELECT value FROM settings WHERE key = $1", [key]))?.value;
+}
+
+/** Products for the shop source chosen in Admin → Site Options (TidyHQ unless set). */
+async function fetchShopProducts(): Promise<MappedProduct[]> {
+  const source = await getSetting("shopSource");
+  if (source === "dasautomat" || source === "dasautomat-link") {
+    const base = storeBase(await getSetting("shopStoreUrl"));
+    if (!base) throw new Error("The shop store address must be an https address on dasautomat.com");
+    return fetchDasProducts(base);
+  }
+  return fetchTidyHQProducts();
+}
+
 fetchTidyHQProducts().catch(e => log.warn("Initial shop products fetch failed", e?.message));
 
 interface AdminSessionRow {
@@ -114,7 +153,7 @@ router.get("/products", asyncHandler(async (req, res) => {
   const isAdmin = req.query.showAll === "true" && await isAdminRequest(req);
 
   try {
-    const products = await fetchTidyHQProducts();
+    const products = await fetchShopProducts();
     const hidden = await getHiddenProductIds();
     if (isAdmin) {
       res.json(products.map(p => ({ ...p, hidden: hidden.includes(String(p.id)) })));
@@ -122,8 +161,8 @@ router.get("/products", asyncHandler(async (req, res) => {
       res.json(products.filter(p => !hidden.includes(String(p.id))));
     }
   } catch (e: any) {
-    log.error("Failed to fetch shop products from TidyHQ", e?.message);
-    if (cachedProducts) {
+    log.error("Failed to fetch shop products", e?.message);
+    if (cachedProducts && (await getSetting("shopSource") ?? "tidyhq") === "tidyhq") {
       const hidden = await getHiddenProductIds();
       if (isAdmin) {
         res.json(cachedProducts.map(p => ({ ...p, hidden: hidden.includes(String(p.id)) })));
