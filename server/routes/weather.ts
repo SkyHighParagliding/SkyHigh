@@ -39,6 +39,7 @@ import { extractFullWindGrid, extractThermalGrid, extractWindParticles } from ".
 import { runThermalGridFetch } from "../utils/scheduledJobs.js";
 import { getSiteExtendedForecast, getCachedExtendedGrid, getExtendedWindGrid } from "../extendedForecast.js";
 import { fetchExtendedForecast } from "../extendedForecast.js";
+import { getNextFlyable } from "../nextFlyable.js";
 
 const router = Router();
 const log = createLogger("weather");
@@ -600,6 +601,12 @@ router.get("/thermal-overlay", asyncHandler(async (_req, res) => {
   // cache for up to 30 minutes with no server-side escape hatch.
   res.setHeader('Cache-Control', 'no-cache');
   res.json(result);
+}));
+
+// Home page "Next Flyable" card: every open site's next flyable spell, 7 days. Public.
+router.get("/next-flyable", asyncHandler(async (_req, res) => {
+  res.setHeader("Cache-Control", "public, max-age=300");
+  res.json(await getNextFlyable());
 }));
 
 router.get("/:siteId", asyncHandler(async (req, res) => {

@@ -1,13 +1,14 @@
 ﻿import React, { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { MapPin, ShieldAlert, Users, Users2, CloudSun, Calendar, Star, GraduationCap, Handshake } from "lucide-react";
+import { MapPin, ShieldAlert, Users, Users2, CloudSun, Calendar, Star, GraduationCap, Handshake, Wind } from "lucide-react";
 import { useSettings } from "@/contexts/SettingsContext";
 import { WeatherCard } from "@/components/WeatherCard";
 import { PublicSearchBox } from "@/components/PublicSearchBox";
 import { PhotoSlider } from "@/components/PhotoSlider";
 import { YouTubeCarousel } from "@/components/YouTubeCarousel";
 import { MarkdownWithWidgets, SafetyOfficerWidget, FlyingSitesWidget } from "@/components/ContentWidgets";
+import { NextFlyableCard } from "@/components/NextFlyableCard";
 import { useUpcomingEvents, useSponsors, useSite, useHomeSites, useClosureBanners } from "@/hooks/api";
 
 export function Home() {
@@ -142,6 +143,16 @@ export function Home() {
   };
 
   const allCards: Record<string, any> = {
+    nextflyable: {
+      id: 'nextflyable',
+      icon: <Wind className="h-8 w-8 text-accent" />,
+      iconBg: 'bg-accent/10',
+      title: 'Next Flyable',
+      desc: <NextFlyableCard />,
+      link: '/sites',
+      linkText: 'Explore Sites & Weather',
+      linkColor: 'text-accent'
+    },
     sites: {
       id: 'sites',
       icon: <MapPin className="h-8 w-8 text-accent" />,

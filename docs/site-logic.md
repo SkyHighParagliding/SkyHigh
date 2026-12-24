@@ -58,7 +58,7 @@ The full catalogue was produced by scanning the entire codebase (public and admi
 
 - **What it is:** The gust level above which a site is flagged with a caution, scaled to the pilot's rating band.
 - **Why (the decisions):** An SSO advised that gusts are a caution, not a hard-stop — don't stop a pilot launching in a lull; launch is the critical phase and gusts matter less once airborne. Tolerance scales with experience. The site's wind range is a *sustained*-wind range, not a gust limit, so gusts are allowed a defined margin above it.
-- **How (the mechanism):** `ceiling = top-of-range + allowance × mean` (mean = (low+high)/2; allowance 0.50 for PG4+, 0.25 for PG2/3) in `computeGustCeiling` (`src/lib/utils.ts`); used by the `⚠ GUSTY` pill in `src/components/weather/WeatherCardApple.tsx` and by Smart Search.
+- **How (the mechanism):** `ceiling = top-of-range + allowance × mean` (mean = (low+high)/2; allowance 0.50 for PG4+, 0.25 for PG2/3) in `computeGustCeiling` (`shared/windStatus.ts`); used by the `⚠ GUSTY` pill in `src/components/weather/WeatherCardApple.tsx` and by Smart Search.
 - **Principles:** compute-in-code · assume-safest-default · one-source-of-truth · deliberate-differences.
 
 *(Full details for this and every other instance are in the catalogue files above.)*

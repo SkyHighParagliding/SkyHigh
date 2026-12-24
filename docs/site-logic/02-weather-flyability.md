@@ -10,38 +10,54 @@
 ### Overall verdict priority order
 - **What it is:** The overall flyability badge the pilot sees is composed from three sub-statuses (speed, direction, gust) merged under a strict priority chain: Blown Out > Not Flyable > Cross > Light. Gust is explicitly excluded from the overall verdict.
 - **Why (the decisions):** [inferred from code comment] Gust is treated as advisory, not a hard stop, because a high gust peak in a forecast or average observation period does not necessarily mean the site is unlaunchable. The chain puts the most dangerous states first so a Blown Out speed can never be hidden by a Cross direction.
-- **How (the mechanism):** `getWindStatus` in `src/lib/utils.ts:202–211`. If `speedStatus === "Blown Out"` that wins; else if `directionStatus === "Not Flyable"` that wins; else if `directionStatus === "Cross"` that wins; else if `speedStatus === "Light"` that wins; else "Good".
+- **How (the mechanism):** `getWindStatus` in `shared/windStatus.ts`. If `speedStatus === "Blown Out"` that wins; else if `directionStatus === "Not Flyable"` that wins; else if `directionStatus === "Cross"` that wins; else if `speedStatus === "Light"` that wins; else "Good".
 - **Principles:** Assume the safest reading when context is missing; Surface, don't hide; Decisions stay with the human.
 
 ### Speed: "Blown Out" hard-stop
 - **What it is:** `windSpeed > site.windSpeed.max` (i.e. above the top of the site's published ideal range) assigns label "Blown Out" and a red badge.
 - **Why (the decisions):** Above-range wind is unambiguously dangerous for launching. No pilot discretion threshold exists here; the label is a hard stop, not a caution.
-- **How (the mechanism):** `src/lib/utils.ts:174–175`. `roundedSpeed > maxSpeed` → `{ label: "Blown Out", color: "bg-red-500" }`.
+- **How (the mechanism):** `shared/windStatus.ts`. `roundedSpeed > maxSpeed` → `{ label: "Blown Out", color: "bg-red-500" }`.
 - **Principles:** Assume the safest reading; Refuse rather than improvise at the edges; Deliberate, explained differences.
 
 ### Speed: "Light" soft-caution
 - **What it is:** Wind speed below the site minimum gives a "Light" label (yellow) — a soft advisory, not a red stop.
 - **Why (the decisions):** Below-range wind means thermal or soaring flight may be weak/impossible, but it is not dangerous. The colour difference (yellow vs red) communicates the asymmetry: too little wind is an inconvenience; too much is a safety issue.
-- **How (the mechanism):** `src/lib/utils.ts:177–178`. `roundedSpeed < minSpeed` → `{ label: "Light", color: "bg-yellow-500" }`.
+- **How (the mechanism):** `shared/windStatus.ts`. `roundedSpeed < minSpeed` → `{ label: "Light", color: "bg-yellow-500" }`.
 - **Principles:** Deliberate, explained differences; Surface, don't hide.
 
 ### Direction: "Not Flyable" hard-stop
 - **What it is:** Wind from a direction that is neither in the site's ideal arc nor in the configured cross-left/cross-right adjacency gives label "Not Flyable" (red).
 - **Why (the decisions):** A completely off-axis wind means the launch will not be soarable and the pilot is likely to fly into the hill. No tolerance band is applied — anything outside the explicitly good and cross ranges is hard-stopped.
-- **How (the mechanism):** `src/lib/utils.ts:199`. Any direction not in `idealDirs` and not in `crossDirs` → `{ label: "Not Flyable", color: "bg-red-500" }`.
+- **How (the mechanism):** `shared/windStatus.ts`. Any direction not in `idealDirs` and not in `crossDirs` → `{ label: "Not Flyable", color: "bg-red-500" }`.
 - **Principles:** Assume the safest reading; Refuse rather than improvise at the edges.
 
 ### Direction: "Cross" caution arc (±1 compass point)
 - **What it is:** Each edge of the ideal direction arc can optionally extend by exactly one 22.5° compass step (one step left, one step right) as a "Cross" zone (orange). Per-site flags `crossLeft` / `crossRight` enable each side independently.
 - **Why (the decisions):** [inferred] Many sites have a shallow arc where the flanking directions are safely launchable with care. The ±1-step granularity matches the 16-point compass resolution used throughout (no sub-step tolerance). The admin sets which sides apply, keeping the decision with the club.
-- **How (the mechanism):** `getCrossDirections` in `src/lib/utils.ts:118–139`: steps one index in `directions[]` past each edge of `idealSet`, conditional on `crossLeft`/`crossRight`. `directionStatus → { label: "Cross", color: "bg-accent" }` at `src/lib/utils.ts:196–197`.
+- **How (the mechanism):** `getCrossDirections` in `shared/windStatus.ts`: steps one index in `directions[]` past each edge of `idealSet`, conditional on `crossLeft`/`crossRight`. `directionStatus → { label: "Cross", color: "bg-accent" }` at `shared/windStatus.ts`.
 - **Principles:** Decisions stay with the human; Deliberate, explained differences; One source of truth per rule.
 
 ### Gust: caution-only, never hard-stop
 - **What it is:** If the gust exceeds the gust ceiling (`top-of-range + allowance × mean`), a GUSTY badge appears in orange alongside the DIR and SPD badges. It never downgrades the overall verdict.
-- **Why (the decisions):** Code comment at `src/lib/utils.ts:180–182` states explicitly: "Gust is a caution, never a hard-stop: it flags but never downgrades the overall verdict." Gusts are short-duration events; the mean wind decides launchability, while the gust reading informs pilot vigilance. A separate badge surfaces the concern without overriding the directional/speed assessment.
-- **How (the mechanism):** `getWindStatus` in `src/lib/utils.ts:183–186`. `gustStatus.label = "Caution"` when `gust > computeGustCeiling(minSpeed, maxSpeed)` (default allowance 0.25). Badge rendered at `src/components/weather/WeatherCardApple.tsx:111–115`.
+- **Why (the decisions):** Code comment at `shared/windStatus.ts` states explicitly: "Gust is a caution, never a hard-stop: it flags but never downgrades the overall verdict." Gusts are short-duration events; the mean wind decides launchability, while the gust reading informs pilot vigilance. A separate badge surfaces the concern without overriding the directional/speed assessment.
+- **How (the mechanism):** `getWindStatus` in `shared/windStatus.ts`. `gustStatus.label = "Caution"` when `gust > computeGustCeiling(minSpeed, maxSpeed)` (default allowance 0.25). Badge rendered at `src/components/weather/WeatherCardApple.tsx:111–115`.
 - **Principles:** Separate facts from judgements; Surface, don't hide; Decisions stay with the human.
+
+---
+
+## Direction Chains and the Next Flyable Card
+
+### Direction chains cover every step (fixed 2026-12-24)
+- **What it is:** A site direction written as a chain, such as `S - SSW - SW` or `NW-N-NE`, counts every direction from the first to the last.
+- **Why (the decisions):** The parser used to expand only the first two parts, so Cairns Bay (`S - SSW - SW`, the only live site written this way) showed SW as Not Flyable although the site guide lists it. Found while building the Next Flyable card.
+- **How (the mechanism):** `parseWindDirection` in `shared/windStatus.ts` expands each pair in the chain; if any part is not a compass point, the chain falls back to the plain-word match as before. Test: `server/nextFlyable.test.mjs`.
+- **Principles:** One source of truth per rule; Traceable to code.
+
+### Next Flyable home card: what counts as a flyable spell
+- **What it is:** The home page card "Next Flyable" lists each open site's next flyable spell over 7 days (soonest first) and how many sites are flyable each day.
+- **Why (the decisions):** Jon (2026-12-24) chose the weather cards' own rules, with Cross also counting, rather than the phone widget's gust hard limit, so the card and the weather cards agree. Gusts therefore never rule an hour out; they add a GUSTY tag. Rain and night are excluded because nobody flies them. Hourly data (today) needs 2 flyable hours in a row so a single lucky hour isn't promoted; later days only have 7 am / 11 am / 3 pm / 7 pm, so one flyable sample counts there and the hours shown are coarse. All open and restricted sites are included (restricted, HG-only and Cross are tagged); closed sites and scheduled closure days are left out.
+- **How (the mechanism):** An hour is flyable when `getWindStatus` (`shared/windStatus.ts`) gives Good or Cross, the Melbourne hour is 6–20, and rain is under 0.2 mm (or, for today's hourly data which has no rain amount, the icon/summary is not rain, drizzle, storm or snow). Spells never cross midnight. Rules `server/nextFlyableRules.ts` (tests `server/nextFlyable.test.mjs`); data `server/nextFlyable.ts` from `getSiteExtendedForecast`, cached 10 min; `GET /api/weather/next-flyable`; card `src/components/NextFlyableCard.tsx`, chosen in Admin → Home settings like the other cards.
+- **Principles:** One source of truth per rule; Surface, don't hide; Decisions stay with the human (the card says it is a model forecast, not a substitute for checking on site).
 
 ---
 
@@ -49,8 +65,8 @@
 
 ### Rating-dependent allowance: 0.25 (low-PG) vs 0.50 (PG4+)
 - **What it is:** The gust ceiling formula is `maxSpeed + allowance × mean`, where `mean = (minSpeed + maxSpeed) / 2`. The allowance is 0.25 for the conservative low-PG (PG2/PG3) band and 0.50 for PG4+. The public map has no rating context so it defaults to 0.25.
-- **Why (the decisions):** Code comment at `src/lib/utils.ts:141–146` attributes this to an SSO-confirmed formula: a gust up to top-of-range plus a fraction of mean is tolerable. Higher-rated pilots can handle a larger gust ratio above mean (0.50 vs 0.25) because they have more skill and stronger equipment.
-- **How (the mechanism):** `computeGustCeiling(minSpeed, maxSpeed, allowance = 0.25)` at `src/lib/utils.ts:147–150`. Called with default allowance from `getWindStatus` (public map context). Smart Search passes the pilot's band explicitly.
+- **Why (the decisions):** Code comment at `shared/windStatus.ts` attributes this to an SSO-confirmed formula: a gust up to top-of-range plus a fraction of mean is tolerable. Higher-rated pilots can handle a larger gust ratio above mean (0.50 vs 0.25) because they have more skill and stronger equipment.
+- **How (the mechanism):** `computeGustCeiling(minSpeed, maxSpeed, allowance = 0.25)` at `shared/windStatus.ts`. Called with default allowance from `getWindStatus` (public map context). Smart Search passes the pilot's band explicitly.
 - **Principles:** Decisions stay with the human; Deliberate, explained differences; Assume the safest reading when context is missing.
 
 ---
@@ -59,8 +75,8 @@
 
 ### "N/A" status when site has no wind spec
 - **What it is:** If `parseWindSpeed` fails on both `site.windSpeed` and `site.windDir`, or `idealDirs` is empty, all statuses return `{ label: "N/A", color: "bg-gray-400" }` (grey). The GUSTY label is suppressed; the overall verdict is grey-N/A.
-- **Why (the decisions):** [inferred] A site with no wind spec cannot be evaluated. Grey signals "no data" rather than "looks good" — preventing a false positive. The exception: `gustStatus` defaults to `"Good"` rather than "N/A" in this path (`src/lib/utils.ts:166`) but the overall verdict stays N/A.
-- **How (the mechanism):** `src/lib/utils.ts:160–168`. Guard on `minSpeed == null || maxSpeed == null || idealDirs.length === 0`.
+- **Why (the decisions):** [inferred] A site with no wind spec cannot be evaluated. Grey signals "no data" rather than "looks good" — preventing a false positive. The exception: `gustStatus` defaults to `"Good"` rather than "N/A" in this path (`shared/windStatus.ts`) but the overall verdict stays N/A.
+- **How (the mechanism):** `shared/windStatus.ts`. Guard on `minSpeed == null || maxSpeed == null || idealDirs.length === 0`.
 - **Principles:** Assume the safest reading when context is missing; Refuse rather than improvise at the edges.
 
 ---
