@@ -88,9 +88,9 @@ export function NextFlyableTitle() {
             <button type="button" onClick={e => { stop(e); setOpen(false); }} className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-ink" aria-label="Close"><X className="w-4 h-4" /></button>
             <h4 id="nf-info-title" className="text-[16px] font-bold mb-2">Indicator only</h4>
             <div className="space-y-2 text-[14px] leading-relaxed text-foreground-secondary">
-              <p>Next Flyable is an indicator only. It does <strong>not</strong> take your PG level into account.</p>
-              <p>It primarily indicates whether the forecast wind direction and wind speed are “big wing” suitable for each site, using the site's wind rules.</p>
-              <p className="font-semibold text-ink">Pilots must use their own research and observations into ALL relevant prerequisites before flying.</p>
+              <p>Next Flyable shows when the forecast wind direction and speed suit each site for a “big wing” (a standard paraglider), using the site's own wind rules.</p>
+              <p>It does <strong>not</strong> check your PG level, the site's rating requirements or anything else. Forecasts can also be wrong.</p>
+              <p className="font-semibold text-ink">Before flying, do your own research and observations into ALL relevant prerequisites.</p>
             </div>
           </div>
         </div>,
