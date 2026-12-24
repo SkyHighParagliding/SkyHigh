@@ -5,10 +5,11 @@
  * weather cards' own (shared/windStatus.ts), Cross counts, gusts only flag.
  * The card sits inside a <Link> on the home page, so buttons stop the click.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Info, X } from "lucide-react";
 import { api } from "@/lib/apiClient";
 
 interface Spell {
@@ -57,6 +58,44 @@ function Flags({ s, site }: { s: Spell; site: Site }) {
   return (
     <span className="inline-flex flex-wrap gap-1 ml-1 align-middle">
       {tags.map(t => <span key={t} className="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-px rounded bg-amber-400/25 text-amber-100">{t}</span>)}
+    </span>
+  );
+}
+
+/**
+ * Card title with an (i) button: the card is an indicator only (Jon, 2026-12-24).
+ * The panel is portalled to <body> (the glass card's backdrop-filter would trap a
+ * fixed panel) and stops clicks, which would otherwise bubble to the card's <Link>.
+ */
+export function NextFlyableTitle() {
+  const [open, setOpen] = useState(false);
+  const stop = (e: React.SyntheticEvent) => { e.preventDefault(); e.stopPropagation(); };
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      Next Flyable
+      <button type="button" onClick={e => { stop(e); setOpen(true); }} className="p-0.5 rounded-full text-white/70 hover:text-white hover:bg-white/15" aria-label="About Next Flyable" data-next-flyable-info>
+        <Info className="w-4 h-4" />
+      </button>
+      {open && createPortal(
+        <div className="fixed inset-0 z-[10001] flex items-center justify-center p-4 bg-black/50" onClick={e => { stop(e); setOpen(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="nf-info-title" className="relative w-full max-w-sm rounded-2xl bg-white p-5 text-left text-ink shadow-xl" onClick={stop} data-next-flyable-panel>
+            <button type="button" onClick={e => { stop(e); setOpen(false); }} className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-ink" aria-label="Close"><X className="w-4 h-4" /></button>
+            <h4 id="nf-info-title" className="text-[16px] font-bold mb-2">Indicator only</h4>
+            <div className="space-y-2 text-[14px] leading-relaxed text-foreground-secondary">
+              <p>Next Flyable is an indicator only. It does <strong>not</strong> take your PG level into account.</p>
+              <p>It primarily indicates whether the forecast wind direction and wind speed are “big wing” suitable for each site, using the site's wind rules.</p>
+              <p className="font-semibold text-ink">Pilots must use their own research and observations into ALL relevant prerequisites before flying.</p>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </span>
   );
 }
@@ -143,7 +182,7 @@ export function NextFlyableCard() {
           </ul>
         </div>
       )}
-      <p className="text-[11px] text-white/50">Model forecast using each site's wind rules. Not a substitute for checking conditions on site.</p>
+      <p className="text-[11px] text-white/50">Indicator only: wind direction and speed, not PG level. Tap ⓘ for more.</p>
     </div>
   );
 }

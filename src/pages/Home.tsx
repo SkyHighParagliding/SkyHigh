@@ -8,7 +8,7 @@ import { PublicSearchBox } from "@/components/PublicSearchBox";
 import { PhotoSlider } from "@/components/PhotoSlider";
 import { YouTubeCarousel } from "@/components/YouTubeCarousel";
 import { MarkdownWithWidgets, SafetyOfficerWidget, FlyingSitesWidget } from "@/components/ContentWidgets";
-import { NextFlyableCard } from "@/components/NextFlyableCard";
+import { NextFlyableCard, NextFlyableTitle } from "@/components/NextFlyableCard";
 import { useUpcomingEvents, useSponsors, useSite, useHomeSites, useClosureBanners } from "@/hooks/api";
 
 export function Home() {
@@ -147,7 +147,7 @@ export function Home() {
       id: 'nextflyable',
       icon: <Wind className="h-8 w-8 text-accent" />,
       iconBg: 'bg-accent/10',
-      title: 'Next Flyable',
+      title: <NextFlyableTitle />,
       desc: <NextFlyableCard />,
       link: '/sites',
       linkText: 'Explore Sites & Weather',
