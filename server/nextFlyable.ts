@@ -19,6 +19,10 @@ export interface NextFlyableSite {
   id: string;
   name: string;
   idealDirs: string[];
+  lat: number | null;
+  lon: number | null;
+  /** The site's PG rating text exactly as stored, e.g. "PG4 | PG3 Supervised requires PG5". */
+  pgRating: string;
   hgOnly: boolean;
   restricted: boolean;
   spell: Spell;
@@ -59,7 +63,7 @@ export async function getNextFlyable(): Promise<NextFlyable> {
   const dates = Array.from({ length: DAYS }, (_, i) => melbDate(now + i * 86_400_000));
 
   const sites = await query<any>(
-    `SELECT id, name, status, "windDir", "windSpeed", "crossLeft", "crossRight", "pgRating" FROM sites WHERE status <> 'closed' ORDER BY name`
+    `SELECT id, name, lat, lon, status, "windDir", "windSpeed", "crossLeft", "crossRight", "pgRating" FROM sites WHERE status <> 'closed' ORDER BY name`
   );
   const closures = await query<{ site_id: string; closure_date: string }>(
     `SELECT site_id, closure_date FROM site_closure_dates WHERE closure_date >= $1`, [dates[0]]
@@ -80,11 +84,14 @@ export async function getNextFlyable(): Promise<NextFlyable> {
     for (const d of new Set(spells.map(s => s.date))) counts.set(d, counts.get(d)! + 1);
     result.push({
       id: site.id, name: site.name, idealDirs: idealDirections(site),
+      lat: site.lat == null ? null : Number(site.lat), lon: site.lon == null ? null : Number(site.lon),
+      pgRating: (site.pgRating ?? "").trim(),
       hgOnly: /not suitable/i.test(site.pgRating ?? ""), restricted: site.status === "restricted",
       spell: spells[0],
     });
   }));
-  // Soonest first; for the same start, the longer spell first.
+  // Soonest first; for the same start, the longer spell first. The card re-sorts
+  // by day then distance when the browser has the pilot's location.
   result.sort((a, b) => a.spell.start - b.spell.start || b.spell.hours - a.spell.hours || a.name.localeCompare(b.name));
 
   const data: NextFlyable = { generatedAt: new Date(now).toISOString(), days: dates.map(date => ({ date, count: counts.get(date)! })), sites: result };

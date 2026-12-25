@@ -5,18 +5,20 @@
  * weather cards' own (shared/windStatus.ts), Cross counts, gusts only flag.
  * The card sits inside a <Link> on the home page, so buttons stop the click.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Info, X } from "lucide-react";
 import { api } from "@/lib/apiClient";
+import { getCachedLocation } from "@/lib/cachedLocation";
+import { haversineDistance } from "@/lib/utils";
 
 interface Spell {
   date: string; start: number; fromHour: number; toHour: number; startsNow: boolean;
   dir: string; speedMin: number; speedMax: number; gustMax: number; gusty: boolean; cross: boolean;
 }
-interface Site { id: string; name: string; idealDirs: string[]; hgOnly: boolean; restricted: boolean; spell: Spell }
+interface Site { id: string; name: string; idealDirs: string[]; lat: number | null; lon: number | null; pgRating: string; hgOnly: boolean; restricted: boolean; spell: Spell }
 interface NextFlyable { generatedAt: string; days: { date: string; count: number }[]; sites: Site[] }
 
 const DIRS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
@@ -50,6 +52,12 @@ function Compass({ dir, ideal, size }: { dir: string; ideal: string[]; size: num
       </g>
     </svg>
   );
+}
+
+/** The site's PG rating text, shown verbatim (never interpreted: see server/utils/eligibility.ts). */
+function Rating({ site, className }: { site: Site; className: string }) {
+  if (!site.pgRating || site.hgOnly) return null;
+  return <span className={`block ${className}`}>{site.pgRating}</span>;
 }
 
 function Flags({ s, site }: { s: Spell; site: Site }) {
@@ -103,19 +111,30 @@ export function NextFlyableTitle() {
 export function NextFlyableCard() {
   const navigate = useNavigate();
   const [page, setPage] = useState(0);
+  // Pilot location only if they already agreed to share it (LocationConsentBanner); never prompts here.
+  const [here, setHere] = useState<{ lat: number; lon: number } | null>(null);
+  useEffect(() => { getCachedLocation((lat, lon) => setHere({ lat, lon }), () => {}); }, []);
   const { data, isLoading, isError } = useQuery({
     queryKey: ["weather", "next-flyable"],
     queryFn: () => api.get<NextFlyable>("/api/weather/next-flyable"),
     staleTime: 5 * 60_000,
   });
   const stop = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); };
+  const km = (s: Site) => here && s.lat != null && s.lon != null ? haversineDistance(here.lat, here.lon, s.lat, s.lon) : null;
+  // By day (today, tomorrow, ...), then nearest first; without a location, soonest start first.
+  const sites = useMemo(() => {
+    if (!data) return [];
+    const dist = (s: Site) => km(s) ?? Infinity;
+    return [...data.sites].sort((a, b) => a.spell.date.localeCompare(b.spell.date) || dist(a) - dist(b) || a.spell.start - b.spell.start || a.name.localeCompare(b.name));
+  }, [data, here]);
+  const away = (s: Site) => { const d = km(s); return d == null ? null : <span className="text-white/60 font-normal"> · {Math.round(d)} km</span>; };
   const open = (id: string) => (e: React.MouseEvent) => { stop(e); navigate(`/sites/${id}`); };
 
   if (isLoading) return <p className="text-white/60">Checking the forecast…</p>;
   if (isError || !data) return <p className="text-white/60">Forecast not available right now.</p>;
   if (!data.sites.length) return <p className="text-white/70">No flyable spells forecast for the next 7 days.</p>;
 
-  const [top, ...rest] = data.sites;
+  const [top, ...rest] = sites;
   const pages = Math.max(1, Math.ceil(rest.length / PAGE));
   const p = Math.min(page, pages - 1);
   const shown = rest.slice(p * PAGE, p * PAGE + PAGE);
@@ -126,10 +145,11 @@ export function NextFlyableCard() {
       <button type="button" onClick={open(top.id)} className="flex items-center gap-3 text-left">
         <Compass dir={top.spell.dir} ideal={top.idealDirs} size={72} />
         <span className="min-w-0">
-          <span className="block font-semibold text-[14px] truncate">{top.name}</span>
+          <span className="block font-semibold text-[14px] truncate">{top.name}{away(top)}</span>
           <span className="block text-[22px] font-bold leading-tight">{dayLabel(top.spell.date, data.days)}</span>
           <span className="block font-semibold">{hours(top.spell)}</span>
           <span className="block text-white/75">{wind(top.spell)}<Flags s={top.spell} site={top} /></span>
+          <Rating site={top} className="text-[12px] text-white/70" />
         </span>
       </button>
 
@@ -166,11 +186,12 @@ export function NextFlyableCard() {
           <ul className="flex flex-col gap-2">
             {shown.map(s => (
               <li key={s.id}>
-                <button type="button" onClick={open(s.id)} className="w-full flex items-center gap-2.5 text-left rounded-lg hover:bg-white/10 -mx-1 px-1 py-0.5">
+                <button type="button" onClick={open(s.id)} className="w-full flex items-start gap-2.5 text-left rounded-lg hover:bg-white/10 -mx-1 px-1 py-0.5">
                   <Compass dir={s.spell.dir} ideal={s.idealDirs} size={34} />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-[13px] truncate">{s.name}</span>
+                    <span className="block font-semibold text-[13px] truncate">{s.name}{away(s)}</span>
                     <span className="block text-[12px] text-white/70">{wind(s.spell)}<Flags s={s.spell} site={s} /></span>
+                    <Rating site={s} className="text-[11px] text-white/60" />
                   </span>
                   <span className="text-right shrink-0">
                     <span className="block font-semibold text-[12px]">{dayLabel(s.spell.date, data.days)}</span>
