@@ -254,6 +254,8 @@ delete) / Share link (`/sites?plan=<shareId>`, works without login) / XCTrack QR
 - Airspace caps: controlled (A/C/D/E), real R/P areas. Surface-floor sectors = no-fly
   (NOTAM-activated R areas labelled "if active, check NOTAM"). Danger areas, RMZ/TMZ/MBZ and
   siteguide notes are not caps.
+- Siteguide NoFly markings are no-fly only below their top (100 m AGL in the data, e.g. the
+  Flowerdale paddock "No landing or low flight"): a path above that overflies them (Jon, 2026-12-26).
 - **Strong-wind warning** when the wind 100 m above launch exceeds 20 km/h (PG2-3), 30 (PG4-5),
   40 (HG): most of the distance is then drift.
 - Out-and-return scored ×1.0 (XContest rule not confirmed); flat triangle ×1.2, FAI ×1.4.

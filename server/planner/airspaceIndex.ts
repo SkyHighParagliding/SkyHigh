@@ -19,7 +19,10 @@
  *    glider without a transponder can't enter it) and real restricted /
  *    prohibited areas (names like "R306A …", "P…").
  *  - Floor above the surface → airspaceCap (AGL floors resolved with the
- *    ground at the point). Floor at the surface → noFly. Restricted areas
+ *    ground at the point). Floor at the surface → noFly (all the way up).
+ *  - Siteguide NoFly markings are drawn ground to 100 m AGL (their airupper;
+ *    e.g. Flowerdale's "No landing or low flight"). They block flight only
+ *    below that top, so a pilot passing higher overflies them (Jon, 2026-12-26). Restricted areas
  *    activated by NOTAM are still treated as no-fly (we can't see NOTAMs) and
  *    their name says "(if active, check NOTAM)".
  */
@@ -44,6 +47,8 @@ interface Prepared {
   agl: boolean;
   label: string;
   kind: "cap" | "nofly";
+  /** No-fly top in ft above ground (siteguide markings); undefined = no top. */
+  topAglFt?: number;
 }
 
 function bboxOf(g: GeoJSON.Geometry | null): [number, number, number, number] | null {
@@ -96,7 +101,10 @@ function prepareAll(): Prepared[] {
     const bbox = bboxOf(f.geometry);
     if (!bbox) continue;
     const n = String(p.name ?? "").replace(/^NoFly:?\s*/i, "").trim();
-    list.push({ f, bbox, floorFt: 0, agl: true, label: n ? `No fly zone: ${n}` : "No fly zone", kind: "nofly" });
+    const top = Number(p.upperFt);
+    const topAglFt = Number.isFinite(top) && top > 0 ? top : undefined;
+    const below = topAglFt ? ` (below ${Math.round(topAglFt * FT)} m AGL)` : "";
+    list.push({ f, bbox, floorFt: 0, agl: true, label: (n ? `No fly zone: ${n}` : "No fly zone") + below, kind: "nofly", topAglFt });
   }
 
   preparedFor = { air, zones, list };
@@ -105,7 +113,8 @@ function prepareAll(): Prepared[] {
 
 export interface AirspaceIndex {
   airspaceCap(lat: number, lon: number): AirspaceCap | null;
-  noFly(lat: number, lon: number): string | null;
+  /** No-fly area here at height zAmsl (omit it to ignore zone tops), or null. */
+  noFly(lat: number, lon: number, zAmsl?: number): string | null;
   sectors: number;
 }
 
@@ -118,7 +127,7 @@ export function buildAirspaceIndex(b: BBox, groundM: (lat: number, lon: number) 
   const nofly = local.filter(s => s.kind === "nofly");
 
   const capCache = new Map<string, AirspaceCap | null>();
-  const nfCache = new Map<string, string | null>();
+  const nfCache = new Map<string, Prepared[]>();
   const cellOf = (lat: number, lon: number) => {
     const i = Math.round(lon / CELL), j = Math.round(lat / CELL);
     return { key: `${j},${i}`, lat: j * CELL, lon: i * CELL };
@@ -140,15 +149,18 @@ export function buildAirspaceIndex(b: BBox, groundM: (lat: number, lon: number) 
       capCache.set(c.key, best);
       return best;
     },
-    noFly(lat, lon) {
+    noFly(lat, lon, zAmsl) {
       const c = cellOf(lat, lon);
-      if (nfCache.has(c.key)) return nfCache.get(c.key)!;
-      let hit: string | null = null;
-      for (const s of nofly) {
-        if (inBox(s, c.lat, c.lon) && featureContains(s.f, c.lon, c.lat)) { hit = s.label; break; }
+      let here = nfCache.get(c.key);
+      if (!here) {
+        here = nofly.filter(s => inBox(s, c.lat, c.lon) && featureContains(s.f, c.lon, c.lat));
+        nfCache.set(c.key, here);
       }
-      nfCache.set(c.key, hit);
-      return hit;
+      for (const s of here) {
+        if (s.topAglFt != null && zAmsl != null && zAmsl >= s.topAglFt * FT + (groundM(c.lat, c.lon) ?? 0)) continue;
+        return s.label;
+      }
+      return null;
     },
   };
 }

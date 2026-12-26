@@ -78,8 +78,10 @@ export interface PlannerEnv {
   wind(lat: number, lon: number, t: number, zAmsl: number): { u: number; v: number };
   /** Lowest airspace floor that caps flight here (already AGL-resolved), or null. */
   airspaceCap(lat: number, lon: number): AirspaceCap | null;
-  /** Name of a no-fly area (siteguide no-fly, or airspace from the surface) here, or null. */
-  noFly(lat: number, lon: number): string | null;
+  /** Name of a no-fly area here at height zAmsl, or null. Siteguide no-fly marks
+   *  stop at their top (100 m AGL), so a pilot above it overflies; airspace from
+   *  the surface has no top. Omit zAmsl to count every mark (e.g. at launch). */
+  noFly(lat: number, lon: number, zAmsl?: number): string | null;
 }
 
 // ─── Result ──────────────────────────────────────────────────────────────────

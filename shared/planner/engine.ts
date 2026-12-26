@@ -498,7 +498,7 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
         land('outside-forecast');
         break;
       }
-      const nf = env.noFly(np.lat, np.lon);
+      const nf = env.noFly(np.lat, np.lon, z);
       if (nf) {
         warn.add('no-fly', `Drift enters ${nf}`, np);
         endClimb('weakening', cap);
@@ -641,7 +641,7 @@ function fly(ctx: Ctx, opts: FlyOpts): FlyOut {
       land('outside-forecast');
       break;
     }
-    const nf = env.noFly(np.lat, np.lon);
+    const nf = env.noFly(np.lat, np.lon, z - sinkT * DT);
     if (nf) {
       warn.add('no-fly', `Path reaches ${nf}`, np);
       land('no-fly');
