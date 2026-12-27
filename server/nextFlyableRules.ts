@@ -3,9 +3,9 @@
  * Pure (no I/O) so it can be tested. Data and caching: server/nextFlyable.ts.
  *
  * A forecast hour is flyable when the site's own wind rules (shared/windStatus.ts,
- * the same code as the weather cards) give "Good" or "Cross", in daylight, with
- * no rain. Gusts never rule an hour out; they only add a GUSTY flag, as on the
- * weather cards. A spell is a run of flyable hours on one day: at least 2 hours
+ * the same code as the weather cards) give "Good" or "Cross" and the speed is in
+ * the site's range, in daylight, with no rain. Gusts never rule an hour out;
+ * they only add a GUSTY flag, as on the weather cards. A spell is a run of flyable hours on one day: at least 2 hours
  * in a row where the forecast is hourly (today), or one sample where it is only
  * 7 am / 11 am / 3 pm / 7 pm (later days). Documented in
  * docs/site-logic/02-weather-flyability.md ("Next Flyable home card").
@@ -50,7 +50,8 @@ export interface SampleVerdict { flyable: boolean; cross: boolean; gusty: boolea
 export function judgeSample(site: any, s: ForecastSample): SampleVerdict {
   if (s.rain || s.hour < DAY_FIRST_HOUR || s.hour > DAY_LAST_HOUR) return { flyable: false, cross: false, gusty: false };
   const st = getWindStatus(s.speed, s.dir, site, s.gust);
-  const flyable = st.label === "Good" || st.label === "Cross";
+  // getWindStatus labels a light cross wind "Cross", which hides the speed.
+  const flyable = (st.label === "Good" || st.label === "Cross") && st.speedStatus.label === "Good";
   return { flyable, cross: st.label === "Cross", gusty: flyable && st.gustStatus.label === "Caution" };
 }
 

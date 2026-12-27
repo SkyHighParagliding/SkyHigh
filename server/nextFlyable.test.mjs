@@ -21,6 +21,9 @@ assert(judgeSample(site, s(0, 12, 10, "WSW")).flyable && judgeSample(site, s(0, 
 assert(!judgeSample(site, s(0, 12, 10, "SSE")).flyable, "cross-left off: SSE not flyable");
 assert(!judgeSample(site, s(0, 12, 13, "S")).flyable, "over the top of the range: blown out");
 assert(!judgeSample(site, s(0, 12, 7, "S")).flyable, "below the range: light, not flyable");
+const portsea = { windDir: "S-SW", windSpeed: "8-16", crossLeft: "true", crossRight: "true" };
+assert(!judgeSample(portsea, s(0, 14, 6, "SSE")).flyable, "cross direction below the range (Portsea SSE 6 kn): light, not flyable");
+assert(judgeSample(portsea, s(0, 14, 10, "SSE")).cross, "cross direction in range (Portsea SSE 10 kn): still flyable, flagged Cross");
 assert(!judgeSample(site, s(0, 12, 10, "N")).flyable, "wrong direction");
 assert(judgeSample(site, s(0, 12, 10, "S", 25)).flyable && judgeSample(site, s(0, 12, 10, "S", 25)).gusty, "big gusts never rule out, only GUSTY");
 assert(!judgeSample(site, s(0, 12, 10, "S", 13, true)).flyable, "rain rules out");
