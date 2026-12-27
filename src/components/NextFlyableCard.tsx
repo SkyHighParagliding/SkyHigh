@@ -5,7 +5,7 @@
  * weather cards' own (shared/windStatus.ts), Cross counts, gusts only flag.
  * The card sits inside a <Link> on the home page, so buttons stop the click.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -86,8 +86,8 @@ export function NextFlyableTitle() {
   }, [open]);
   return (
     <span className="inline-flex items-center gap-1.5">
-      Next Flyable
-      <button type="button" onClick={e => { stop(e); setOpen(true); }} className="p-0.5 rounded-full text-white/70 hover:text-white hover:bg-white/15" aria-label="About Next Flyable" data-next-flyable-info>
+      Next Flyable Days
+      <button type="button" onClick={e => { stop(e); setOpen(true); }} className="p-0.5 rounded-full text-white/70 hover:text-white hover:bg-white/15" aria-label="About Next Flyable Days" data-next-flyable-info>
         <Info className="w-4 h-4" />
       </button>
       {open && createPortal(
@@ -96,7 +96,7 @@ export function NextFlyableTitle() {
             <button type="button" onClick={e => { stop(e); setOpen(false); }} className="absolute top-3 right-3 p-1 text-muted-foreground hover:text-ink" aria-label="Close"><X className="w-4 h-4" /></button>
             <h4 id="nf-info-title" className="text-[16px] font-bold mb-2">Indicator only</h4>
             <div className="space-y-2 text-[14px] leading-relaxed text-foreground-secondary">
-              <p>Next Flyable shows when the forecast wind direction and speed suit each site for a “big wing” (a standard paraglider), using the site's own wind rules.</p>
+              <p>Next Flyable Days shows when the forecast wind direction and speed suit each site for a “big wing” (a standard paraglider), using the site's own wind rules.</p>
               <p>It does <strong>not</strong> check your PG level, the site's rating requirements or anything else. Forecasts can also be wrong.</p>
               <p className="font-semibold text-ink">Before flying, do your own research and observations into ALL relevant prerequisites.</p>
             </div>
@@ -120,6 +120,10 @@ export function NextFlyableCard() {
     staleTime: 5 * 60_000,
   });
   const stop = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); };
+  // Swipe left/right on the list pages through it (Jon, 2026-12-28). A tap still
+  // opens the site; the click that can follow a swipe is swallowed.
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
   const km = (s: Site) => here && s.lat != null && s.lon != null ? haversineDistance(here.lat, here.lon, s.lat, s.lon) : null;
   // By day (today, tomorrow, ...), then nearest first; without a location, soonest start first.
   const sites = useMemo(() => {
@@ -183,7 +187,20 @@ export function NextFlyableCard() {
               </span>
             )}
           </div>
-          <ul className="flex flex-col gap-2">
+          <ul
+            className="flex flex-col gap-2 touch-pan-y select-none"
+            onTouchStart={e => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; swiped.current = false; }}
+            onTouchEnd={e => {
+              const s = touch.current; touch.current = null;
+              if (!s) return;
+              const t = e.changedTouches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+              if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+              swiped.current = true;
+              setPage(Math.min(pages - 1, Math.max(0, p + (dx < 0 ? 1 : -1))));
+            }}
+            onClickCapture={e => { if (swiped.current) { swiped.current = false; stop(e); } }}
+            data-next-flyable-list
+          >
             {shown.map(s => (
               <li key={s.id}>
                 <button type="button" onClick={open(s.id)} className="w-full flex items-start gap-2.5 text-left rounded-lg hover:bg-white/10 -mx-1 px-1 py-0.5">

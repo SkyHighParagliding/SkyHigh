@@ -282,7 +282,7 @@ export function useHomeSettings() {
     { id: "events", label: "Events" },
     { id: "weather", label: "Weather" },
     { id: "committee", label: "Committee" },
-    { id: "nextflyable", label: "Next Flyable" },
+    { id: "nextflyable", label: "Next Flyable Days" },
   ];
 
   const updateCustomCard = (idx: number, field: string, value: string) => {
