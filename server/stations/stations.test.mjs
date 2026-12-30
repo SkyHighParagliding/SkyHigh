@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { parseBomStation } from "./bomParse.ts";
-import { keepSiteStation, haversineKm, siteAttribution, unchangedSince } from "./siteStations.ts";
+import { keepSiteStation, haversineKm, siteAttribution, siteNamesForStation, unchangedSince } from "./siteStations.ts";
 
 let passed = 0;
 let failed = 0;
@@ -53,6 +53,17 @@ assert(keepSiteStation({ id: "livewind-94853", lat: -30, lon: 140 }, [{ lat: -38
 assert(keepSiteStation({ id: "livewind-2010", lat: -30, lon: 140 }, [{ lat: -38.3, lon: 144.8, stationNum: "94853" }]) === true, "livewind non-BOM station kept");
 assert(siteAttribution("livewind-2010") === "Ports Victoria", "Ports Victoria stations credited to it");
 assert(siteAttribution("livewind-9") === "LiveWind" && siteAttribution("IFLINDER3") === "Weather Underground", "attribution by prefix");
+
+console.log("Sites sharing a station");
+const lonsdale = { id: "livewind-2003", lat: -38.2919, lon: 144.614 };
+const site = (name, lat, lon, main, alt = null) => ({ name, lat, lon, liveStationId: main, liveStationIdAlt: alt });
+const shared = [
+  site("Ocean Grove", -38.27134, 144.52243, "livewind-2003"),
+  site("Portsea", -38.32981, 144.6956, "livewind-2003"),
+  site("Flinders", -38.48, 145.02, "livewind-2010", "livewind-2003"),
+];
+assert(siteNamesForStation(shared, lonsdale).join() === "Portsea,Ocean Grove", "every main site listed, nearest first, backup users left out");
+assert(siteNamesForStation(shared.slice(2), lonsdale).join() === "Flinders", "backup users listed when no site has it as main");
 
 console.log("Unchanged (possibly stuck) readings");
 const M = 60_000, T0 = Date.parse("2026-11-13T03:00:00Z");

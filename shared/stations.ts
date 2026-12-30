@@ -39,8 +39,8 @@ export interface LiveStation {
   unchangedSince?: string;
   /** Attribution text shown in the card, e.g. "Bureau of Meteorology". */
   attribution: string;
-  /** For our site stations: the flying site it serves. */
-  siteName?: string;
+  /** For our site stations: the flying sites it serves, nearest first. */
+  siteNames?: string[];
 }
 
 /** GET /api/weather/stations/live response. */

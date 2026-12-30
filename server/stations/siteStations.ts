@@ -64,6 +64,24 @@ export function keepSiteStation(
   return !bom.some(b => haversineKm(s.lat, s.lon, b.lat, b.lon) < NEAR_BOM_KM);
 }
 
+/** Names of the sites using a station, nearest first. Sites with it as their main
+ *  station; if there are none, the sites with it as their backup. */
+export function siteNamesForStation(
+  sites: { name: string | null; lat: number | null; lon: number | null; liveStationId: string | null; liveStationIdAlt: string | null }[],
+  station: { id: string; lat: number; lon: number },
+): string[] {
+  const main = sites.filter(s => s.liveStationId === station.id);
+  const users = main.length ? main : sites.filter(s => s.liveStationIdAlt === station.id);
+  return users
+    .filter(s => s.name)
+    .map(s => ({
+      name: s.name!,
+      km: s.lat == null || s.lon == null ? Infinity : haversineKm(station.lat, station.lon, Number(s.lat), Number(s.lon)),
+    }))
+    .sort((a, b) => (a.km === b.km ? a.name.localeCompare(b.name) : a.km - b.km))
+    .map(s => s.name);
+}
+
 export interface SiteStationInternal {
   station: LiveStation;
   /** Real site id and observation stationName, for weather_history lookups. */
@@ -140,7 +158,7 @@ export async function loadSiteStations(bom: { lat: number; lon: number; stationN
           stale: Date.now() - ts > STALE_AFTER_MIN * 60_000,
           ...(since != null ? { unchangedSince: new Date(since).toISOString() } : {}),
           attribution: siteAttribution(stationId),
-          siteName: s.name ?? undefined,
+          siteNames: siteNamesForStation(sites, { id: stationId, lat, lon }),
         },
       });
     }

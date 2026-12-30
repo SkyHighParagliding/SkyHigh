@@ -70,19 +70,19 @@ export function StationCard({
   const fcst = windAtPoint(station.lon, station.lat, currentTime, windGrid);
   const fcstSpeed = fcst ? Math.round(fcst.speedKt * SPEED_FACTOR[speedUnit]) : null;
 
-  // Nearest flying site, and the site this station belongs to (by name for our
+  // Nearest flying site, and the sites this station belongs to (by name for our
   // site stations, else any site within SITE_MATCH_KM).
-  const { nearest, siteMatch } = useMemo(() => {
+  const { nearest, siteMatches } = useMemo(() => {
     let best: { site: SiteMarker; km: number } | null = null;
     for (const s of sites) {
       const km = haversineDistance(station.lat, station.lon, s.lat, s.lon);
       if (!best || km < best.km) best = { site: s, km };
     }
-    const byName = station.siteName
-      ? sites.find(s => s.name.trim().toLowerCase() === station.siteName!.trim().toLowerCase())
-      : undefined;
-    return { nearest: best, siteMatch: byName ?? (best && best.km <= SITE_MATCH_KM ? best.site : undefined) };
-  }, [sites, station.lat, station.lon, station.siteName]);
+    const byName = (station.siteNames ?? []).flatMap(name =>
+      sites.find(s => s.name.trim().toLowerCase() === name.trim().toLowerCase()) ?? []);
+    const matches = byName.length ? byName : best && best.km <= SITE_MATCH_KM ? [best.site] : [];
+    return { nearest: best, siteMatches: matches };
+  }, [sites, station.lat, station.lon, station.siteNames]);
 
   const extras = [
     station.tempC != null ? `${station.tempC.toFixed(1)}°C` : null,
@@ -152,19 +152,19 @@ export function StationCard({
       </div>
       {open && (
         <div className="pb-1.5 border-t border-white/10 pt-1.5 space-y-0.5">
-          {station.siteName && <div className="text-[10px] text-white/75">Station for {station.siteName}</div>}
+          {!!station.siteNames?.length && <div className="text-[10px] text-white/75">Station for {station.siteNames.join(', ')}</div>}
           {extras && <div className="text-[10px] text-white/75">{extras}</div>}
           {station.elevation != null && (
             <div className="text-[10px] text-white/75">Elevation <Altitude metres={station.elevation} step={10} /> AMSL</div>
           )}
-          {nearest && nearest.site !== siteMatch && (
+          {nearest && !siteMatches.includes(nearest.site) && (
             <div className="text-[10px] text-white/75">
               Nearest site {nearest.site.name} · {nearest.km < 1 ? '<1' : nearest.km.toFixed(nearest.km < 10 ? 1 : 0)} km
             </div>
           )}
-          {siteMatch && (
-            <a href={`/sites/${siteMatch.id}`} className={`block text-[10px] font-semibold ${CLICKABLE}`}>View {siteMatch.name} site guide →</a>
-          )}
+          {siteMatches.map(site => (
+            <a key={site.id} href={`/sites/${site.id}`} className={`block text-[10px] font-semibold ${CLICKABLE}`}>View {site.name} site guide →</a>
+          ))}
           <div className="pt-1.5">
             <div className="text-[10px] text-white/75 font-semibold tracking-wide mb-0.5">Last 6 hours</div>
             <StationHistoryChart
